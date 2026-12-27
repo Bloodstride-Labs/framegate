@@ -1,10 +1,16 @@
 # Release history
 
+## 0.1.5 · 2026-12-27
+
+The Blood SIMD kernel uses a count-only loop for dense packed BGR and RGB comparisons once the rectangle is fixed. Adjacent groups share a population count. The existing scalar path, ABI and output layout are unchanged.
+
+[Issue #11](https://github.com/Bloodstride-Labs/framegate/issues/11) · [PR #13](https://github.com/Bloodstride-Labs/framegate/pull/13) · [Profile](bench/PROFILE.md) · [Paired timings](bench/PAIRED.md)
+
 ## 0.1.4 · 2026-12-27
 
 The Blood SIMD path now checks groups of 64 BGR or RGB pixels before extracting masks. Python wheels isolate each release's native library so two accelerated versions can be compared in one process. API, SDK filenames, output records and change semantics are unchanged.
 
-[Issue #9](https://github.com/Bloodstride-Labs/framegate/issues/9) · [PR #10](https://github.com/Bloodstride-Labs/framegate/pull/10) · [Profile](bench/PROFILE.md) · [Paired timings](bench/PAIRED.md)
+[Issue #9](https://github.com/Bloodstride-Labs/framegate/issues/9) · [PR #10](https://github.com/Bloodstride-Labs/framegate/pull/10) · [Profile](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.4/bench/PROFILE.md) · [Paired timings](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.4/bench/PAIRED.md)
 
 ## 0.1.3 · 2026-12-27
 

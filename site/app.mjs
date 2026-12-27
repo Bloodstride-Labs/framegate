@@ -3,10 +3,10 @@ import {animate, sculpture, reduced} from './scene.mjs'
 const $ = id => document.getElementById(id)
 animate($('stack'))
 
-const release = 'https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.4/'
+const release = 'https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.5/'
 function install() {
   const platform=$('platform').value
-  const name=platform==='js' ? 'bloodstride-labs-framegate-0.1.4.tgz' : 'framegate-0.1.4-'+platform+'.whl'
+  const name=platform==='js' ? 'bloodstride-labs-framegate-0.1.5.tgz' : 'framegate-0.1.5-'+platform+'.whl'
   $('command').textContent=(platform==='js' ? 'npm install ' : 'python -m pip install ')+release+name
 }
 install()
@@ -25,19 +25,19 @@ async function benchmarks() {
     const trial=$('trial').value
     const focus=trial==='focus'
     const still=trial==='still'
-    for (const id of ['resolution','channels']) $(id).disabled=focus || still
+    const motion=trial==='motion' || trial==='motion-repeat'
+    const fixed=focus || still || motion
+    for (const id of ['resolution','channels']) $(id).disabled=fixed
     $('scene').disabled=still
     for (const option of $('scene').options) {
-      option.disabled=focus && !rows.some(r=>r.focus && r.scene===option.value)
+      option.disabled=fixed && !rows.some(r=>r[trial] && r.scene===option.value)
     }
-    if (still) {
-      $('resolution').value='1080'
-      $('channels').value='3'
-      $('scene').value='still'
-    } else if (focus) {
-      $('resolution').value='720'
-      $('channels').value='1'
-      if ($('scene').selectedOptions[0]?.disabled) $('scene').value='HoneyBee'
+    if (fixed) {
+      $('resolution').value=focus ? '720' : '1080'
+      $('channels').value=focus ? '1' : '3'
+      if ($('scene').selectedOptions[0]?.disabled) {
+        $('scene').value=focus ? 'HoneyBee' : (motion ? 'pan' : 'still')
+      }
     }
     const row=rows.find(r=>r.h===+$('resolution').value && r.channels===+$('channels').value && r.scene===$('scene').value)
     const list=Object.entries(row[$('trial').value]).sort((a,b)=>a[1].median_ms-b[1].median_ms)
@@ -47,8 +47,8 @@ async function benchmarks() {
       const tr=$('data').insertRow()
       if(name==='Framegate' || name==='abi3')tr.classList.add('accent')
       const label={
-        Framegate:'Framegate 0.1.4', Previous:'Framegate 0.1.3',
-        abi3:'0.1.4 · abi3', ctypes:'0.1.4 · ctypes', wide:'Rust · wide',
+        Framegate:'Framegate 0.1.5', Previous:'Framegate 0.1.4',
+        abi3:'0.1.5 · abi3', ctypes:'0.1.5 · ctypes', wide:'Rust · wide',
         imageproc:'Rust · imageproc', Scalar:'Framegate · scalar'
       }[name] || name
       for (const value of [label,m.median_ms.toFixed(focus?4:3),m.p95_ms.toFixed(focus?4:3),m.fps.toFixed(1),(m.scratch_bytes/1048576).toFixed(2)]) {

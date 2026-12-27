@@ -32,6 +32,13 @@ target, = (r for r in rows if r["h"] == 1080 and r["channels"] == 3 and r["scene
 if [still["output"]] != target["outputs"]:
     raise ValueError("Mismatched 1080p still-frame output")
 target["still"] = still["methods"]
+for run, source in (("motion", "motion.json"), ("motion-repeat", "motion-repeat.json")):
+    for case in cases(source):
+        target, = (r for r in rows if r["h"] == 1080 and r["channels"] == 3
+                   and r["scene"] == case["scene"])
+        if [case["output"]] != target["outputs"]:
+            raise ValueError("Mismatched 1080p motion output")
+        target[run] = case["methods"]
 (site / "cases.json").write_text(json.dumps(rows, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
 out = root / "work/framegate"
 out.mkdir(exist_ok=True, parents=True)
