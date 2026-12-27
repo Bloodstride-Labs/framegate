@@ -14,16 +14,16 @@ For standard 64-bit CPython 3.11+ with NumPy 2.x, choose the **cp311-abi3** whee
 
 ```sh
 # Windows x64, standard CPython 3.11+
-python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.3/framegate-0.1.3-cp311-abi3-win_amd64.whl
+python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.4/framegate-0.1.4-cp311-abi3-win_amd64.whl
 
 # Linux x86-64, standard CPython 3.11+
-python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.3/framegate-0.1.3-cp311-abi3-linux_x86_64.whl
+python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.4/framegate-0.1.4-cp311-abi3-linux_x86_64.whl
 
 # Browser or Node.js
-npm install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.3/bloodstride-labs-framegate-0.1.3.tgz
+npm install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.4/bloodstride-labs-framegate-0.1.4.tgz
 ```
 
-For Python 3.10 or a ctypes-only installation, download the [Windows](https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.3/framegate-0.1.3-py3-none-win_amd64.whl) or [Linux](https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.3/framegate-0.1.3-py3-none-linux_x86_64.whl) compatibility wheel. The same platform's two wheels ship identical Blood libraries. Check the active binding with `python -c "import framegate as fg; print(fg.binding, fg.backend)"`. See [v0.1.3](https://github.com/Bloodstride-Labs/framegate/releases/tag/v0.1.3) for hashes and all packages.
+For Python 3.10 or a ctypes-only installation, download the [Windows](https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.4/framegate-0.1.4-py3-none-win_amd64.whl) or [Linux](https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.4/framegate-0.1.4-py3-none-linux_x86_64.whl) compatibility wheel. The same platform's two wheels ship identical Blood libraries. Check the active binding with `python -c "import framegate as fg; print(fg.binding, fg.backend)"`. See [v0.1.4](https://github.com/Bloodstride-Labs/framegate/releases/tag/v0.1.4) for hashes and all packages.
 
 The [JavaScript package](site/README.md) uses WebAssembly SIMD and BigInt. The C SDK ZIPs include a generated header, libraries and [sample program](examples/pair.c). Run the example from the unpacked SDK directory with Clang on PATH.
 
@@ -65,9 +65,9 @@ print(stream.push(b).rect)          # (200, 100, 5, 20)
 
 ## Measurements
 
-The accelerated Python binding had lower median latency than the fused Rust wide workflow on all three targeted 720p grayscale scenes in both full runs. In a separate 1,200-round test with balanced order, medians were 73.4 µs on still frames, 75.1 µs on localized motion and 79.3 µs on HoneyBee. The Rust wrapper took 80.9, 82.0 and 87.8 µs respectively. The change is in Python buffer handling. The underlying Blood implementation is unchanged.
+On a Windows laptop with an Intel Core i5-13420H, 1,200 paired comparisons of separate, identical 1080p BGR frames took a median **1.102 ms** in v0.1.4 and **1.120 ms** in v0.1.3. The p95 fell from 1.807 to 1.704 ms. In two balanced comparisons with Rust wide included, the candidate's median was 2.9% and 2.0% lower than the previous release. Both Framegate versions beat wide in those runs.
 
-Across 30 workloads on one Windows i5-13420H laptop, median latency fell in 28 cases versus v0.1.2. The median reduction across cases was 6.25%. Two 4K BGR medians rose by 1.5% and 0.3%. See the [focused comparison](bench/PROFILE.md) and [matched releases](bench/PAIRED.md) for single-machine limitations and uncertainty.
+Across all 30 workloads the extended median improvement was 0.32%. Seven medians increased by up to 1.1%. Timing varied with the run and buffer alignment. [See the target profile](bench/PROFILE.md) and [release comparison](bench/PAIRED.md) for the full results.
 
 [Read the method and limitations](bench/README.md), [compare all 30 workloads](bench/CASES.md) or [inspect raw nanoseconds](bench/results.json). The test footage belongs to the Ultra Video Group and is excluded from the project.
 

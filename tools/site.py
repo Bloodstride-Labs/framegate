@@ -27,6 +27,11 @@ for case in focus:
     if row["outputs"] != case["outputs"]:
         raise ValueError("Mismatched focused output")
     row["focus"] = case["methods"]
+still = cases("still.json")[0]
+target, = (r for r in rows if r["h"] == 1080 and r["channels"] == 3 and r["scene"] == "still")
+if [still["output"]] != target["outputs"]:
+    raise ValueError("Mismatched 1080p still-frame output")
+target["still"] = still["methods"]
 (site / "cases.json").write_text(json.dumps(rows, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
 out = root / "work/framegate"
 out.mkdir(exist_ok=True, parents=True)

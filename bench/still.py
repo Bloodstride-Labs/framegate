@@ -57,6 +57,8 @@ def main():
     parser.add_argument("--previous", type=Path, required=True)
     parser.add_argument("--video", type=Path, default=Path("work/bee.hevc"))
     parser.add_argument("--out", type=Path, default=Path("work/still.json"))
+    parser.add_argument("--long-offsets", action="store_true",
+                        help="also take 1,200 samples at each controlled alignment")
     args = parser.parse_args()
     psutil.Process().cpu_affinity([args.core])
     cv.setNumThreads(1)
@@ -80,7 +82,8 @@ def main():
         a, b = pairs[0]
         for layout in (None, (0, 0), (16, 16), (32, 0), (48, 16), (1, 33)):
             pair = (a, b) if layout is None else (at_offset(a, layout[0]), at_offset(b, layout[1]))
-            case = measure(*pair, previous, methods, rng, 1200 if layout is None else 180)
+            rounds = 1200 if layout is None or args.long_offsets else 180
+            case = measure(*pair, previous, methods, rng, rounds)
             case["layout"] = "original" if layout is None else "offset"
             report["cases"].append(case)
             print(case["layout"], case["offsets"],
