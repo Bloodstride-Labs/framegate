@@ -3,11 +3,11 @@ import {animate, sculpture, reduced} from './scene.mjs'
 const $ = id => document.getElementById(id)
 animate($('stack'))
 
-const release = 'https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.1/'
+const release = 'https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.2/'
 function install() {
   const i=$('platform').selectedIndex
-  $('command').textContent = i === 2 ? 'npm install '+release+'bloodstride-labs-framegate-0.1.1.tgz'
-    : 'python -m pip install '+release+'framegate-0.1.1-py3-none-'+(i ? 'linux_x86_64' : 'win_amd64')+'.whl'
+  $('command').textContent = i === 2 ? 'npm install '+release+'bloodstride-labs-framegate-0.1.2.tgz'
+    : 'python -m pip install '+release+'framegate-0.1.2-py3-none-'+(i ? 'linux_x86_64' : 'win_amd64')+'.whl'
 }
 install()
 $('platform').onchange=install
@@ -29,7 +29,7 @@ async function benchmarks() {
     for(const [name,m] of list) {
       const tr=$('data').insertRow()
       if(name==='Framegate')tr.classList.add('accent')
-      const label={Framegate:'Framegate 0.1.1',Previous:'Framegate 0.1.0',wide:'Rust · wide',imageproc:'Rust · imageproc',Scalar:'Framegate · scalar'}[name] || name
+      const label={Framegate:'Framegate 0.1.2',Previous:'Framegate 0.1.1',wide:'Rust · wide',imageproc:'Rust · imageproc',Scalar:'Framegate · scalar'}[name] || name
       for (const value of [label,m.median_ms.toFixed(3),m.p95_ms.toFixed(3),m.fps.toFixed(1),(m.scratch_bytes/1048576).toFixed(2)]) {
         tr.insertCell().textContent=value
       }

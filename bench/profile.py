@@ -61,6 +61,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--core", type=int, required=True)
     parser.add_argument("--previous", type=Path, required=True)
+    parser.add_argument("--baseline-only", action="store_true",
+                        help="repeat the four-method pre-change profile")
     parser.add_argument("--video", type=Path, default=Path("work/bee.hevc"))
     parser.add_argument("--out", type=Path, default=Path("work/profile.json"))
     args = parser.parse_args()
@@ -71,6 +73,9 @@ def main():
     rng = random.Random(967)
     report = dict(core=args.core, binary_sha256=digest(fg), previous_sha256=digest(previous),
                   samples=60, warmups=6, threshold=T, cases=[])
+    if args.baseline_only:
+        report["binary_sha256"] = report.pop("previous_sha256")
+        report.update(shuffle_seed=967, method_order=["api", "native", "wide", "shim"])
     for w, h in [(64, 4), (1280, 720), (1920, 1080), (3840, 2160)]:
         for c in (1, 3):
             methods, scratch = adapters(w, h, c, rust)
@@ -79,6 +84,9 @@ def main():
                     continue
                 expected = [methods["OpenCV"][0](a, b) for a, b in pairs]
                 calls = [profile_case(a, b, previous, rust, methods["wide"][0]) for a, b in pairs]
+                if args.baseline_only:
+                    calls = [dict(api=f["old_api"], native=f["old_bound"],
+                                  wide=f["wide_bound"], shim=f["wide_shim"]) for f in calls]
                 names = list(calls[0])
                 times = {name: [] for name in names}
                 for i in range(-report["warmups"], report["samples"]):

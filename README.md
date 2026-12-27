@@ -10,17 +10,17 @@ Use the count to decide whether to process a frame. Use the rectangle or optiona
 
 ## Install
 
-Choose one package from [v0.1.1](https://github.com/Bloodstride-Labs/framegate/releases/tag/v0.1.1). The wheels need 64-bit Python 3.10+ and a compatible NumPy 2.x release. Linux binaries were tested on Ubuntu 24.04 x86-64 and carry a linux_x86_64 tag with no manylinux claim.
+Choose one package from [v0.1.2](https://github.com/Bloodstride-Labs/framegate/releases/tag/v0.1.2). The wheels need 64-bit Python 3.10+ and a compatible NumPy 2.x release. Linux binaries were tested on Ubuntu 24.04 x86-64 and carry a linux_x86_64 tag with no manylinux claim.
 
 ```sh
 # Windows x64
-python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.1/framegate-0.1.1-py3-none-win_amd64.whl
+python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.2/framegate-0.1.2-py3-none-win_amd64.whl
 
 # Linux x86-64
-python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.1/framegate-0.1.1-py3-none-linux_x86_64.whl
+python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.2/framegate-0.1.2-py3-none-linux_x86_64.whl
 
 # Browser or Node.js
-npm install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.1/bloodstride-labs-framegate-0.1.1.tgz
+npm install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.2/bloodstride-labs-framegate-0.1.2.tgz
 ```
 
 The [JavaScript package](site/README.md) uses WebAssembly SIMD and BigInt. The C SDK ZIPs include a generated header, libraries and [sample program](examples/pair.c). Run the example from the unpacked SDK directory with Clang on PATH.
@@ -63,9 +63,9 @@ print(stream.push(b).rect)          # (200, 100, 5, 20)
 
 ## Measurements
 
-On a Windows laptop with an Intel Core i5-13420H, version 0.1.1 reduced median latency in all 30 cases in an extended check with 1,200 paired samples per case against 0.1.0. The median reduction across cases was 17.2%. Three p95 values rose by 1.8% to 7.9%. No case exceeded the project's latency review thresholds in this run.
+On a Windows laptop with an Intel Core i5-13420H, all 30 cases had lower median latency in an extended comparison against v0.1.1. With 1,200 matched pairs per case, the median reduction across cases was **7.7%**. The p95 fell in 28 cases and rose by 2.3% and 6.0% in two 4K BGR cases.
 
-In two shorter full-suite runs, Framegate had lower median latency than the Rust wide comparator in 14 and 16 cases out of 30. [See the profile](bench/PROFILE.md) and [paired results](bench/PAIRED.md) for the changes, short-run fluctuations and uncertainty.
+In two full-suite runs, the public API had lower median latency than the fused Rust wide comparator in 22 and 25 of 30 cases. Rust still led in both on 720p grayscale still, patch and HoneyBee. [See the profile](bench/PROFILE.md) and [paired results](bench/PAIRED.md) for the effect of adapter overhead, shorter-run fluctuations and uncertainty.
 
 [Read the method and limitations](bench/README.md), [compare all 30 workloads](bench/CASES.md) or [inspect raw nanoseconds](bench/results.json). The test footage belongs to the Ultra Video Group and is excluded from the project.
 
