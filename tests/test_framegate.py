@@ -228,3 +228,37 @@ def test_threaded_packed_outputs():
         assert tuple(out) == (r.count, *r.rect)
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(compare, range(256)))
+
+
+@pytest.mark.parametrize("t", [0, 1, 12, 127, 128, 254, 255])
+def test_bgr_quiet_blocks(t):
+    # Each of six 32-byte loads can independently supply the only hit.
+    h, w = 8, 257
+    a = np.zeros((h, w + 11, 3), np.uint8)[:, 2:2+w]
+    b = np.full((h, w + 13, 3), t, np.uint8)[:, 3:3+w]
+    out = np.full(100, 0xffff, np.uint64)
+    for i in range(6):
+        row = b[i + 1].reshape(-1)
+        index = 3 + 192 + i*32 + 31
+        row[index] = min(255, t+1)
+        for left, right in [(a, b), (b, a)]:
+            roi = (1, 1, 255, 6)
+            r = fg.compare(left, right, t, roi=roi, tile=(128, 3), out=out)
+            assert (r.count, *r.rect) == oracle(left, right, t, *roi)
+            assert r.tiles[..., 0].sum() == r.count
+        row[index] = t
+        assert not fg.compare(a, b, t, tile=(128, 4), out=out).tiles.any()
+    assert out[-1] == 0xffff
+
+
+def test_distinct_1080p_bgr_buffers_are_not_cached():
+    a = np.full((1080, 1920, 3), 85, np.uint8)
+    b = a.copy()
+    assert not np.shares_memory(a, b)
+    out = np.empty(5, np.uint64)
+    assert fg.compare(a, b, 12, out=out).count == 0
+    b[1079, 1919, 2] += 13
+    assert fg.compare(a, b, 12, out=out).rect == (1919, 1079, 1, 1)
+    b[1079, 1919, 2] -= 1
+    assert fg.compare(a, b, 12, out=out).count == 0
+    assert not out.any()

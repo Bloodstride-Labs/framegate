@@ -1,6 +1,8 @@
 """Build from a pinned Blood installation. No downloads."""
 import argparse
+import json
 import os
+import shutil
 from pathlib import Path
 import platform
 import subprocess
@@ -32,6 +34,14 @@ run(*shared, "--emit-header", str(root / "framegate.h"),
     "-o", str(root / "framegate" / ("_baseline" + ext)), cpu="generic")
 if platform.machine().lower() in {"x86_64", "amd64"}:
     run(*shared, "-o", str(root / "framegate" / ("_v3" + ext)), cpu="x86-64-v3")
+# Keep the SDK names stable and give the Python libraries distinct loader
+# identities. Both copies contain exactly the same native build.
+version = json.loads((root / "site/package.json").read_text())["version"]
+stem = "_framegate_" + version.replace(".", "_") + "_"
+for cpu in ("baseline", "v3"):
+    lib = root / "framegate" / ("_" + cpu + ext)
+    if lib.is_file():
+        shutil.copyfile(lib, lib.with_name(stem + cpu + ext))
 if args.wasm:
     run(*shared, "--target", "wasm32-unknown-unknown", "-o", str(root / "site/framegate.wasm"))
 if args.buffers:

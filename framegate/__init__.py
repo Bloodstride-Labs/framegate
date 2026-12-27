@@ -10,19 +10,22 @@ from typing import NamedTuple
 
 import numpy as np
 
-__version__ = "0.1.3"
+__version__ = "0.1.4"
 __all__ = ["compare", "Stream", "Result", "backend", "binding"]
 _ext = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
 _dir = Path(__file__).parent
+# Use a release-specific dependency name so two accelerated versions can
+# coexist in one process without the loader reusing the wrong Blood DLL.
+_stem = "_framegate_" + __version__.replace(".", "_") + "_"
 try:
     from numpy._core._multiarray_umath import __cpu_features__ as _cpu
 except ImportError:
     _cpu = {}
 # NumPy's X86_V3 includes OS support for saving AVX register state.
-_v3 = (_cpu.get("X86_V3", False) and (_dir / ("_v3" + _ext)).exists()
+_v3 = (_cpu.get("X86_V3", False) and (_dir / (_stem + "v3" + _ext)).exists()
        and os.getenv("FRAMEGATE_BASELINE") != "1")
 backend = "v3" if _v3 else "baseline"
-_lib = ct.CDLL(str(_dir / ("_" + backend + _ext)))
+_lib = ct.CDLL(str(_dir / (_stem + backend + _ext)))
 _call = _lib.fg_compare
 _call.argtypes = [ct.c_void_p, ct.c_size_t] * 4
 _call.restype = ct.c_int32
