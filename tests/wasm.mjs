@@ -100,3 +100,14 @@ assert.deepEqual(pd.rect, [0,1,128,9])
 assert.equal(packed.compare(v, u, 128).count, 2)
 packed.close()
 console.log('Dense BGR row reduction and empty trailing rows passed')
+
+for (const scalar of [true, false]) {
+  const run = open(2, 1, { channels: 1, scalar })
+  assert.equal(run.push(Uint8Array.of(0, 0)), null)
+  assert.throws(() => run.push(Uint8Array.of(255)), RangeError)
+  const r = run.push(Uint8Array.of(0, 255), 0)
+  assert.equal(r.count, 1)
+  assert.deepEqual(r.rect, [1, 0, 1, 1])
+  run.close()
+}
+console.log('Rejected short frame preserves previous frame passed')
