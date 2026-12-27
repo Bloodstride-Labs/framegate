@@ -38,6 +38,13 @@ jobs:
           FRAMEGATE_BASELINE=1 python -m pytest -q
           clang examples/pair.c -I. framegate/_baseline.so -o "$RUNNER_TEMP/pair"
           "$RUNNER_TEMP/pair"
+      - name: Verify browser site and benchmark report
+        run: |
+          node --check site/app.mjs
+          node --check site/scene.mjs
+          python -m bench.check bench/repeat.json --table bench/CASES.md
+          python tools/site.py
+          git diff --exit-code bench/CASES.md site/cases.json
       - name: Package and retest installed wheel
         run: |
           python tools/package.py
@@ -57,3 +64,34 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo fmt --manifest-path bench/rust/Cargo.toml --check
       - run: cargo check --locked --manifest-path bench/rust/Cargo.toml
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned Blood and locate LLVM
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP blood.zip
+          Invoke-WebRequest https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-windows-x86_64.zip -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne '5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914') { throw 'Checksum error' }
+          $dir = Join-Path $env:RUNNER_TEMP blood
+          Expand-Archive $zip $dir
+          (Get-ChildItem $dir -Recurse -Filter blood.exe).DirectoryName >> $env:GITHUB_PATH
+          'C:\Program Files\LLVM\bin' >> $env:GITHUB_PATH
+          python -m pip install -r requirements-dev.txt
+      - run: python tools/build.py
+      - run: python -m pytest -q
+      - run: python -m pytest -q
+        env:
+          FRAMEGATE_BASELINE: '1'
+      - run: python tools/package.py
+      - run: npm pack ./site --pack-destination dist --ignore-scripts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: framegate-windows
+          path: dist/
+          retention-days: 14
