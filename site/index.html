@@ -20,7 +20,7 @@
 <main id="top">
  <section class="hero rail">
   <div class="lead">
-   <div class="eyebrow"><i></i> Bloodstride Labs <span>/</span> v0.1.0</div>
+   <div class="eyebrow"><i></i> Bloodstride Labs <span>/</span> v0.1.1</div>
    <h1>Framegate<span>.</span></h1>
    <p>Count changed pixels and find their exact bounds in one pass. A computer vision library written in Blood.</p>
    <div class="actions"><a class="primary button" href="#demo"><svg viewBox="0 0 20 20" width="16"><path fill="currentColor" d="M3 1l15 9-15 9z"/></svg>Run live demo</a><a class="button" href="https://github.com/Bloodstride-Labs/framegate/blob/HEAD/API.md">Read the API ↗</a></div>
@@ -55,14 +55,15 @@
  <section id="benchmarks" class="section rail">
   <div class="eyebrow"><i></i> CPU benchmarks</div>
   <h2>Frame latency<span>.</span></h2>
-  <p>30 samples per case on an Intel Core i5-13420H with Windows 11. Each workflow reuses scratch space and returns the same count and rectangle. OpenCV uses one thread.</p>
+  <p>Compare two runs of 30 samples per workflow or switch to 1,200 paired samples of the two releases. Each workflow reuses scratch space and returns the same count and rectangle. Tests ran on one core of an Intel Core i5-13420H with Windows 11.</p>
   <div class="filters">
+    <select id="trial" aria-label="Benchmark run"><option value="methods">Run 1 · 30 samples</option><option value="repeat">Run 2 · 30 samples</option><option value="extended">Paired · 1,200 samples</option></select>
     <select id="scene" aria-label="Scene"><option>HoneyBee</option><option value="still">Still frame</option><option value="patch">Local motion</option><option value="pan">Camera pan</option><option value="noise">Noise</option></select>
     <select id="resolution" aria-label="Resolution"><option value="720">720p</option><option selected value="1080">1080p</option><option value="2160">4K</option></select>
     <select id="channels" aria-label="Channels"><option value="1">Grayscale</option><option value="3">BGR</option></select>
   </div>
   <div class="results"><table><thead><tr><th>Workflow</th><th>Median (ms)</th><th>p95 (ms)</th><th>Frames/s</th><th>Scratch (MiB)</th></tr></thead><tbody id="data"></tbody></table></div>
-  <div class="caption">Shorter bars indicate lower median latency. Rust wide had the lowest median in 28 of 30 cases. A same-build repeat showed substantial timing variation. <a href="https://github.com/Bloodstride-Labs/framegate/blob/HEAD/bench/README.md">Methods and raw data ↗</a></div>
+  <div class="caption">Shorter bars indicate lower median latency. In the extended run, 0.1.1 lowered median latency in all 30 cases. Three p95 values rose by 1.8% to 7.9%. Short runs showed larger swings. <a href="https://github.com/Bloodstride-Labs/framegate/blob/HEAD/bench/README.md">Methods and raw data ↗</a></div>
  </section>
  <section id="install" class="section rail">
   <div class="eyebrow"><i></i> Quick start</div>

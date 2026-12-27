@@ -105,3 +105,37 @@ def test_threads_and_reuse():
         assert np.shares_memory(dst, r.tiles)
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(compare, range(50)))
+
+
+@pytest.mark.parametrize("channels", [1, 3, 4])
+def test_every_threshold(channels):
+    # All 65,536 ordered byte pairs in a padded frame. Alternate channels.
+    a = np.zeros((256, 267, channels), np.uint8)[:, :256]
+    b = np.zeros((256, 271, channels), np.uint8)[:, :256]
+    row, col = np.indices(a.shape[:2])
+    lane = (row + col) % min(channels, 3)
+    a[row, col, lane] = row
+    b[row, col, lane] = col
+    if channels == 4:
+        b[..., 3] = 255
+    if channels == 1:
+        a, b = a[..., 0], b[..., 0]
+    out = np.empty(5, np.uint64)
+    for t in range(256):
+        r = fg.compare(a, b, t, out=out)
+        assert r.count == (255-t)*(256-t)
+        assert r.rect == ((0, 0, 256, 256) if t < 255 else (0,)*4)
+
+
+def test_sparse_rgb_endpoints():
+    a = np.zeros((4, 147, 3), np.uint8)
+    # Select the low half, overlap or high half of separate 96-byte blocks.
+    for first in (0, 31, 32, 47, 48, 63, 64, 95):
+        for last in (0, 31, 32, 47, 48, 63, 64, 95):
+            b = a.copy()
+            b[2, 7:].reshape(-1)[[first, 288+last]] = 255
+            r = fg.compare(a, b, 254, roi=(7, 1, 131, 2), tile=(129, 2))
+            assert r.count == 2
+            assert r.rect == (7+first//3, 2, 97+last//3-first//3, 1)
+            assert tuple(r.tiles[0, 0]) == (2, *r.rect)
+            assert not r.tiles[0, 1].any()

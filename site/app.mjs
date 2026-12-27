@@ -3,11 +3,11 @@ import {animate, sculpture, reduced} from './scene.mjs'
 const $ = id => document.getElementById(id)
 animate($('stack'))
 
-const release = 'https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.0/'
+const release = 'https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.1/'
 function install() {
   const i=$('platform').selectedIndex
-  $('command').textContent = i === 2 ? 'npm install '+release+'bloodstride-labs-framegate-0.1.0.tgz'
-    : 'python -m pip install '+release+'framegate-0.1.0-py3-none-'+(i ? 'linux_x86_64' : 'win_amd64')+'.whl'
+  $('command').textContent = i === 2 ? 'npm install '+release+'bloodstride-labs-framegate-0.1.1.tgz'
+    : 'python -m pip install '+release+'framegate-0.1.1-py3-none-'+(i ? 'linux_x86_64' : 'win_amd64')+'.whl'
 }
 install()
 $('platform').onchange=install
@@ -23,20 +23,20 @@ async function benchmarks() {
   const rows=await (await fetch('./cases.json')).json()
   function render() {
     const row=rows.find(r=>r.h===+$('resolution').value && r.channels===+$('channels').value && r.scene===$('scene').value)
-    const list=Object.entries(row.methods).sort((a,b)=>a[1].median_ms-b[1].median_ms)
+    const list=Object.entries(row[$('trial').value]).sort((a,b)=>a[1].median_ms-b[1].median_ms)
     const longest=list.at(-1)[1].median_ms
     $('data').replaceChildren()
     for(const [name,m] of list) {
       const tr=$('data').insertRow()
       if(name==='Framegate')tr.classList.add('accent')
-      const label={wide:'Rust · wide',imageproc:'Rust · imageproc',Scalar:'Framegate · scalar'}[name] || name
+      const label={Framegate:'Framegate 0.1.1',Previous:'Framegate 0.1.0',wide:'Rust · wide',imageproc:'Rust · imageproc',Scalar:'Framegate · scalar'}[name] || name
       for (const value of [label,m.median_ms.toFixed(3),m.p95_ms.toFixed(3),m.fps.toFixed(1),(m.scratch_bytes/1048576).toFixed(2)]) {
         tr.insertCell().textContent=value
       }
       tr.style.setProperty('--value',100*m.median_ms/longest+'%')
     }
   }
-  for(const id of ['resolution','channels','scene']) $(id).onchange=render
+  for(const id of ['resolution','channels','scene','trial']) $(id).onchange=render
   render()
 }
 benchmarks().catch(()=>{$('data').textContent='Results unavailable. See raw data below.'})

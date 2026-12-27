@@ -38,3 +38,18 @@ rgba[rgba.length-2] = 150
 assert.deepEqual(big.push(rgba).rect, [3839,2159,1,1])
 big.close()
 console.log('Wasm scalar, SIMD, tiles, streaming and 4K passed')
+
+const rgb = open(131, 1, {channels: 3})
+const zeros = new Uint8Array(393), colors = zeros.slice()
+for (const first of [0, 31, 32, 47, 48, 63, 64, 95]) {
+  for (const last of [0, 31, 32, 47, 48, 63, 64, 95, 104]) {
+    colors.fill(0)
+    colors[first] = 128
+    colors[288+last] = 129
+    const r = rgb.compare(zeros, colors, 127)
+    assert.equal(r.count, 2)
+    assert.deepEqual(r.rect, [Math.floor(first/3), 0, 97+Math.floor(last/3)-Math.floor(first/3), 1])
+  }
+}
+rgb.close()
+console.log('Wasm sparse RGB endpoint checks passed')

@@ -5,10 +5,22 @@ import shutil
 
 root = Path(__file__).resolve().parents[1]
 site = root / "site"
-rows = json.loads((root / "bench/results.json").read_text())["cases"]
-for row in rows:
-    for method in row["methods"].values():
-        del method["raw_ns"]
+
+
+def cases(name):
+    rows = json.loads((root / "bench" / name).read_text())["cases"]
+    for row in rows:
+        for method in row["methods"].values():
+            del method["raw_ns"]
+    return rows
+
+
+rows = cases("results.json")
+for key in ("repeat", "extended"):
+    for row, trial in zip(rows, cases(key + ".json"), strict=True):
+        if any(row[k] != trial[k] for k in ("w", "h", "channels", "scene", "outputs")):
+            raise ValueError("Mismatched benchmark case")
+        row[key] = trial["methods"]
 (site / "cases.json").write_text(json.dumps(rows, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
 out = root / "work/framegate"
 out.mkdir(exist_ok=True, parents=True)

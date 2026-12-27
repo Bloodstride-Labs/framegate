@@ -43,8 +43,9 @@ jobs:
           node --check site/app.mjs
           node --check site/scene.mjs
           python -m bench.check bench/repeat.json --table bench/CASES.md
+          python -m bench.gate bench --strict --table bench/PAIRED.md
           python tools/site.py
-          git diff --exit-code bench/CASES.md site/cases.json
+          git diff --exit-code bench/CASES.md bench/PAIRED.md site/cases.json
       - name: Package and retest installed wheel
         run: |
           python tools/package.py
