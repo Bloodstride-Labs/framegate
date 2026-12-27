@@ -1,7 +1,6 @@
 """Measure adapter overhead and matched native calls on the same data."""
 import argparse
 import ctypes as ct
-import hashlib
 import json
 from pathlib import Path
 import random
@@ -47,53 +46,55 @@ def public(module, a, b):
     return run
 
 
+def profile_case(a, b, previous, rust, shim):
+    return {
+        "old_api": public(previous, a, b),
+        "new_api": public(fg, a, b),
+        "old_bound": bound(previous._lib, a, b),
+        "new_bound": bound(fg._lib, a, b),
+        "wide_bound": bound(rust, a, b),
+        "wide_shim": lambda: shim(a, b),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--core", type=int, required=True)
     parser.add_argument("--previous", type=Path, required=True)
-    parser.add_argument("--blocks", type=Path, help="optional intermediate Blood build")
     parser.add_argument("--video", type=Path, default=Path("work/bee.hevc"))
     parser.add_argument("--out", type=Path, default=Path("work/profile.json"))
     args = parser.parse_args()
     psutil.Process().cpu_affinity([args.core])
     cv.setNumThreads(1)
     previous = load_previous(args.previous)
-    blocks = ct.CDLL(str(args.blocks.resolve())) if args.blocks else None
     frames, rust = decode(args.video), load_rust()
     rng = random.Random(967)
     report = dict(core=args.core, binary_sha256=digest(fg), previous_sha256=digest(previous),
                   samples=60, warmups=6, threshold=T, cases=[])
-    if args.blocks:
-        report["blocks_sha256"] = hashlib.sha256(args.blocks.read_bytes()).hexdigest()
-    for w, h in [(64, 4), (1920, 1080)]:
+    for w, h in [(64, 4), (1280, 720), (1920, 1080), (3840, 2160)]:
         for c in (1, 3):
             methods, scratch = adapters(w, h, c, rust)
             for scene, pairs in inputs(w, h, c, frames):
                 if w == 64 and scene != "still":
                     continue
-                # Single cached pair per scene. Use the first pair for footage.
-                a, b = pairs[0]
-                expected = methods["OpenCV"][0](a, b)
-                calls = {"old_api": public(previous, a, b), "old_bound": bound(previous._lib, a, b),
-                         "new_api": public(fg, a, b), "new_bound": bound(fg._lib, a, b),
-                         "wide_bound": bound(rust, a, b)}
-                if blocks:
-                    calls["blocks_bound"] = bound(blocks, a, b)
-                names = list(calls)
-                times = {k: [] for k in names}
+                expected = [methods["OpenCV"][0](a, b) for a, b in pairs]
+                calls = [profile_case(a, b, previous, rust, methods["wide"][0]) for a, b in pairs]
+                names = list(calls[0])
+                times = {name: [] for name in names}
                 for i in range(-report["warmups"], report["samples"]):
                     rng.shuffle(names)
+                    j = i % len(pairs)
                     for name in names:
-                        fn = calls[name]
+                        fn = calls[j][name]
                         start = perf_counter_ns()
                         result = fn()
                         dt = perf_counter_ns() - start
-                        if result != expected:
-                            raise AssertionError((name, scene, expected, result))
+                        if result != expected[j]:
+                            raise AssertionError((name, scene, expected[j], result))
                         if i >= 0:
                             times[name].append(dt)
                 report["cases"].append(dict(w=w, h=h, channels=c, scene=scene,
-                                            output=expected, raw_ns=times))
+                                            outputs=expected, raw_ns=times))
                 print(w, c, scene, {k: round(statistics.median(v)/1000, 1)
                                     for k, v in times.items()}, flush=True)
             rust.release_scratch(scratch)

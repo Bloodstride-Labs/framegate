@@ -3,12 +3,13 @@ import ctypes as ct
 from operator import index
 import os
 from pathlib import Path
+from struct import Struct
 import sys
 from typing import NamedTuple
 
 import numpy as np
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 __all__ = ["compare", "Stream", "Result", "backend"]
 _ext = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
 _dir = Path(__file__).parent
@@ -24,6 +25,18 @@ _lib = ct.CDLL(str(_dir / ("_" + backend + _ext)))
 _call = _lib.fg_compare
 _call.argtypes = [ct.c_void_p, ct.c_size_t] * 4
 _call.restype = ct.c_int32
+_config = ct.c_uint64 * 13
+_pack_config = Struct("=13Q").pack
+_read_record = Struct("=5Q").unpack_from
+
+
+def _address(array):
+    # from_buffer borrows writable contiguous arrays. Retain the array at
+    # the call site. Read-only, strided and empty inputs need NumPy's pointer.
+    flags = array.flags
+    if flags.c_contiguous and flags.writeable and array.size:
+        return ct.addressof(ct.c_ubyte.from_buffer(array))
+    return array.ctypes.data
 
 
 class Result(NamedTuple):
@@ -35,14 +48,21 @@ class Result(NamedTuple):
 def _frame(a):
     if not isinstance(a, np.ndarray) or a.dtype != np.uint8:
         raise TypeError("frames must be uint8 NumPy arrays")
-    if a.ndim != 2 and not (a.ndim == 3 and a.shape[2] in (3, 4)):
+    shape = a.shape
+    if len(shape) == 2:
+        h, w = shape
+        c = 1
+    elif len(shape) == 3 and shape[2] in (3, 4):
+        h, w, c = shape
+    else:
         raise ValueError("expected H×W, H×W×3 or H×W×4")
-    h, w = a.shape[:2]
-    c = a.shape[2] if a.ndim == 3 else 1
-    step = a.strides[0]
-    if a.size and (a.strides[-1] != 1 or a.strides[1] != c or step < w * c):
+    if not a.size:
+        return w, h, c, 0, 0
+    strides = a.strides
+    step = strides[0]
+    if strides[-1] != 1 or strides[1] != c or step < w * c:
         raise ValueError("need packed pixels and a positive non-overlapping row stride")
-    return w, h, c, step if a.size else 0, (h - 1) * step + w * c if a.size else 0
+    return w, h, c, step, (h - 1) * step + w * c
 
 
 def compare(a, b, threshold=0, *, roi=None, tile=None, out=None, scalar=False):
@@ -74,12 +94,14 @@ def compare(a, b, threshold=0, *, roi=None, tile=None, out=None, scalar=False):
           not out.flags.aligned or out.size < size or
           np.may_share_memory(a, out) or np.may_share_memory(b, out)):
         raise ValueError(f"need independent writable flat aligned uint64[{size}] or larger")
-    cfg = (ct.c_uint64 * 13)(*values)
-    rc = _call(a.ctypes.data, na, b.ctypes.data, nb, cfg, 13, out.ctypes.data, size)
+    # Pack the words in C byte order and copy into aligned, per-call storage.
+    cfg = _config.from_buffer_copy(_pack_config(*values))
+    rc = _call(_address(a), na, _address(b), nb, cfg, 13, _address(out), size)
     if rc != 1:
         raise RuntimeError(f"Blood rejected comparison (status {rc})")
     tiles = out[5:size].reshape(ny, nx, 5) if tw else None
-    return Result(int(out[0]), tuple(map(int, out[1:5])), tiles)
+    record = _read_record(out)
+    return Result(record[0], record[1:], tiles)
 
 
 class Stream:

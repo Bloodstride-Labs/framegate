@@ -55,3 +55,29 @@ test "RGB first and last masks span separate blocks and an odd tail" {
     assert compare(a, b, cfg, mut result)
     assert result[0] == 3 && result[1] == 21 && result[3] == 110
 }
+
+test "every RGB byte in a double block and both remainders" {
+    let a = Vec.filled<u8>(303, 0)
+    let b = Vec.filled<u8>(303, 0)
+    let cfg: Vec<u64> = [101, 1, 3, 303, 303, 0, 0, 101, 1, 128, 0, 0, 0]
+    let out = Vec.filled<u64>(5, 0)
+    for k in 0..303 {
+        b[k] = 129
+        assert compare(a, b, cfg, mut out)
+        assert out[0] == 1 && out[1] == k / 3 && out[3] == 1
+        b[k] = 128
+    }
+}
+
+test "gray double blocks, three vector remainders and a tail" {
+    let a = Vec.filled<u8>(357, 0)
+    let b = Vec.filled<u8>(357, 0)
+    let cfg: Vec<u64> = [357, 1, 1, 357, 357, 0, 0, 357, 1, 0, 0, 0, 0]
+    let out = Vec.filled<u64>(5, 0)
+    b[127] = 255
+    b[128] = 1
+    b[351] = 127
+    b[356] = 1
+    assert compare(a, b, cfg, mut out)
+    assert out[0] == 4 && out[1] == 127 && out[3] == 230
+}
