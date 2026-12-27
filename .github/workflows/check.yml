@@ -47,7 +47,9 @@ jobs:
           python -m bench.gate bench --strict --table bench/PAIRED.md
           python -m bench.check_focus
           python -m bench.check_motion bench
+          python -m bench.compare_focused
           python tools/site.py
+          git diff --exit-code bench/ALL-FOCUSED.md
           git diff --exit-code bench/CASES.md bench/PAIRED.md site/cases.json
       - name: Package and retest installed wheel
         run: |

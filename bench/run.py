@@ -171,7 +171,11 @@ def main():
     parser.add_argument("--core", type=int, help="logical CPU for this process only")
     parser.add_argument("--reverse", action="store_true", help="reverse paired starting order")
     parser.add_argument("--pairs-only", action="store_true", help="long paired confirmation run")
+    parser.add_argument("--focused-scenes", action="store_true",
+                        help="time all workflows on 1080p BGR still/pan/noise and 720p gray still/patch/HoneyBee")
     args = parser.parse_args()
+    if args.focused_scenes and (args.pairs_only or not args.previous):
+        parser.error("--focused-scenes needs --previous and all workflows")
     if args.samples < 1 or (args.pairs_only and not args.previous):
         parser.error("positive sample count and a previous package for pairs-only are required")
     proc = psutil.Process()
@@ -203,8 +207,15 @@ def main():
         report.update(previous_version=previous.__version__, previous_sha256=digest(previous),
                       previous_buffer_sha256=hashlib.sha256(
                           Path(previous._buffer.__file__).read_bytes()).hexdigest())
+    if args.focused_scenes:
+        report.update(focused_scenes=True, rust_binary_sha256=hashlib.sha256(
+            Path(rust._name).read_bytes()).hexdigest())
     for w, h in [(1280, 720), (1920, 1080), (3840, 2160)]:
         for c in (1, 3):
+            scenes = {(720, 1): ("still", "patch", "HoneyBee"),
+                      (1080, 3): ("still", "pan", "noise")}.get((h, c))
+            if args.focused_scenes and not scenes:
+                continue
             methods, buf = adapters(w, h, c, rust)
             if previous:
                 storage = np.empty(5, np.uint64)
@@ -214,6 +225,8 @@ def main():
                     return result.count, *result.rect
 
             for label, pairs in inputs(w, h, c, frames):
+                if args.focused_scenes and label not in scenes:
+                    continue
                 expected = [methods["OpenCV"][0](*p) for p in pairs]
                 order = ["Framegate"] if args.pairs_only else list(methods)
                 calls = {k: methods[k][0] for k in order}

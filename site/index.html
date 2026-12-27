@@ -56,15 +56,26 @@
  <section id="benchmarks" class="section rail">
   <div class="eyebrow"><i></i> CPU benchmarks</div>
   <h2>Frame latency<span>.</span></h2>
-  <p>Switch between camera pan and noise to compare two Framegate releases with Rust wide on 1080p BGR frames. Each method reused buffers and returned the same count and bounds. Tests ran on one core of an Intel Core i5-13420H under Windows 11.</p>
+  <p>Compare Framegate with OpenCV, NumPy, Rust wide and Rust imageproc on the same frame pairs. Each workflow returned the same changed-pixel count and bounding box. Timings use one logical CPU on a Windows 11 laptop with an Intel Core i5-13420H.</p>
   <div class="filters">
-    <select id="trial" aria-label="Benchmark run"><option selected value="motion">1080p motion · 1,200 samples</option><option value="motion-repeat">Motion repeat · 1,200 samples</option><option value="still">1080p still · 1,200 samples</option><option value="focus">720p focus · 1,200 samples</option><option value="methods">Run 1 · 30 samples</option><option value="repeat">Run 2 · 30 samples</option><option value="extended">Paired · 1,200 samples</option></select>
+    <select id="trial" aria-label="Benchmark run"><option selected value="compare">All competitors</option><option value="motion">1080p motion · 1,200 samples</option><option value="motion-repeat">Motion repeat · 1,200 samples</option><option value="still">1080p still · 1,200 samples</option><option value="focus">720p focus · 1,200 samples</option><option value="methods">Run 1 · 30 samples</option><option value="repeat">Run 2 · 30 samples</option><option value="extended">Paired · 1,200 samples</option></select>
     <select id="scene" aria-label="Scene"><option>HoneyBee</option><option value="still">Still frame</option><option value="patch">Local motion</option><option selected value="pan">Camera pan</option><option value="noise">Noise</option></select>
     <select id="resolution" aria-label="Resolution"><option value="720">720p</option><option selected value="1080">1080p</option><option value="2160">4K</option></select>
     <select id="channels" aria-label="Channels"><option value="1">Grayscale</option><option selected value="3">BGR</option></select>
   </div>
-  <div class="results"><table><thead><tr><th>Workflow</th><th>Median (ms)</th><th>p95 (ms)</th><th>Frames/s</th><th>Scratch (MiB)</th></tr></thead><tbody id="data"></tbody></table></div>
-  <div class="caption">Shorter bars indicate lower median latency. In a separate 1,200-pair comparison with v0.1.4, the medians for 1080p BGR pan and noise fell 8.42% and 5.56%. Results vary by machine and scene. <a href="https://github.com/Bloodstride-Labs/framegate/blob/HEAD/bench/README.md">Methods and raw data ↗</a><a href="https://github.com/Bloodstride-Labs/framegate/blob/HEAD/bench/PROFILE.md">Call profile ↗</a></div>
+  <div id="comparison-note" class="run-label" aria-live="polite"></div>
+  <div class="results" tabindex="0" role="region" aria-label="Selected benchmark results"><table aria-labelledby="comparison-note"><thead><tr><th>Workflow</th><th>Median (ms)</th><th>p95 (ms)</th><th>Frames/s</th><th>Scratch (MiB)</th></tr></thead><tbody id="data"></tbody></table></div>
+  <p class="caption" id="comparison-summary"></p>
+  <div id="other-run" hidden>
+    <h3 class="run-label" id="other-title"></h3>
+    <p class="run-note">The selected study timed a subset of workflows. This separate run uses the same inputs and output checks. Compare times within each table.</p>
+    <div class="results" tabindex="0" role="region" aria-label="All workflows on the same scene"><table aria-labelledby="other-title"><thead><tr><th>Workflow</th><th>Median (ms)</th><th>p95 (ms)</th><th>Frames/s</th><th>Scratch (MiB)</th></tr></thead><tbody id="other-data"></tbody></table></div>
+  </div>
+  <div class="caption">Shorter bars indicate lower median latency. Scratch counts explicit reusable image buffers. Results vary by machine and scene.
+    <a href="https://github.com/Bloodstride-Labs/framegate/blob/HEAD/bench/ALL-FOCUSED.md">1,200-sample comparison ↗</a>
+    <a href="https://github.com/Bloodstride-Labs/framegate/blob/HEAD/bench/README.md">Methods and raw data ↗</a>
+    <a href="https://github.com/Bloodstride-Labs/framegate/blob/HEAD/bench/PROFILE.md">Call profile ↗</a>
+  </div>
  </section>
  <section id="install" class="section rail">
   <div class="eyebrow"><i></i> Quick start</div>

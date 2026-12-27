@@ -40,22 +40,45 @@ async function benchmarks() {
       }
     }
     const row=rows.find(r=>r.h===+$('resolution').value && r.channels===+$('channels').value && r.scene===$('scene').value)
-    const list=Object.entries(row[$('trial').value]).sort((a,b)=>a[1].median_ms-b[1].median_ms)
-    const longest=list.at(-1)[1].median_ms
-    $('data').replaceChildren()
-    for(const [name,m] of list) {
-      const tr=$('data').insertRow()
-      if(name==='Framegate' || name==='abi3')tr.classList.add('accent')
-      const label={
-        Framegate:'Framegate 0.1.5', Previous:'Framegate 0.1.4',
-        abi3:'0.1.5 · abi3', ctypes:'0.1.5 · ctypes', wide:'Rust · wide',
-        imageproc:'Rust · imageproc', Scalar:'Framegate · scalar'
-      }[name] || name
-      for (const value of [label,m.median_ms.toFixed(focus?4:3),m.p95_ms.toFixed(focus?4:3),m.fps.toFixed(1),(m.scratch_bytes/1048576).toFixed(2)]) {
-        tr.insertCell().textContent=value
+    const full = row.allFocused || row.methods
+    const narrow = fixed || trial === 'extended'
+    const selected = trial === 'compare' ? full : row[trial]
+    const sampleCount = (trial === 'compare' ? (row.allFocused ? 1200 : 30)
+      : trial === 'methods' || trial === 'repeat' ? 30 : 1200)
+    const scope = row.h+'p '+(row.channels===1?'grayscale':'BGR')+' · '+$('scene').selectedOptions[0].text
+    $('comparison-note').textContent = scope+' · '+sampleCount.toLocaleString('en-US')+' samples per workflow'
+    const table = (body,methods) => {
+      const precise = row.h === 720 && row.channels === 1
+      const list=Object.entries(methods).sort((a,b)=>a[1].median_ms-b[1].median_ms)
+      const longest=list.at(-1)[1].median_ms
+      body.replaceChildren()
+      for(const [name,m] of list) {
+        const tr=body.insertRow()
+        if(name==='Framegate' || name==='abi3')tr.classList.add('accent')
+        const label={
+          Framegate:'Framegate 0.1.5', Previous:'Framegate 0.1.4',
+          abi3:'0.1.5 · abi3', ctypes:'0.1.5 · ctypes', wide:'Rust · wide',
+          imageproc:'Rust · imageproc', Scalar:'Framegate · scalar'
+        }[name] || name
+        for (const value of [label,m.median_ms.toFixed(precise?4:3),m.p95_ms.toFixed(precise?4:3),m.fps.toFixed(1),(m.scratch_bytes/1048576).toFixed(2)]) {
+          tr.insertCell().textContent=value
+        }
+        tr.style.setProperty('--value',100*m.median_ms/longest+'%')
       }
-      tr.style.setProperty('--value',100*m.median_ms/longest+'%')
     }
+    table($('data'),selected)
+    $('other-run').hidden = !narrow
+    if (narrow) {
+      $('other-title').textContent = 'All competitors · separate '+(row.allFocused?'1,200':'30')+'-sample run'
+      table($('other-data'),full)
+    } else {
+      $('other-data').replaceChildren()
+    }
+    const source = narrow ? full : selected
+    const ratios = [['OpenCV','OpenCV'],['NumPy','NumPy'],['wide','Rust wide'],['imageproc','Rust imageproc']]
+      .map(([key,label]) => label+' '+(source[key].median_ms/source.Framegate.median_ms).toFixed(2)+'×')
+    $('comparison-summary').textContent = (narrow ? 'Seven-workflow table below. ' : '') +
+      'Median time ÷ Framegate 0.1.5 time · '+ratios.join(' · ')+'. Below 1× favors the other workflow.'
   }
   for(const id of ['resolution','channels','scene','trial']) $(id).onchange=render
   render()

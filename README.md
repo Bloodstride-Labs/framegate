@@ -67,6 +67,18 @@ print(stream.push(b).rect)          # (200, 100, 5, 20)
 
 ## Measurements
 
+[Seven-workflow comparison](bench/ALL-FOCUSED.md) · [Raw samples](bench/all-focused.json) · [Interactive chart](https://framegate.vercel.app/#benchmarks)
+
+The table gives median milliseconds per frame pair from one seven-workflow run, with 1,200 samples per workflow per scene. Hardware and setup match the release benchmark. All counts and bounding boxes matched. The release-only comparison below was timed separately.
+
+| 1080p BGR | 0.1.5 | 0.1.4 | Rust wide | Rust imageproc | OpenCV | NumPy | Scalar |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Still | 0.8675 | 0.8672 | 0.9252 | 5.4260 | 5.7770 | 20.9528 | 5.7041 |
+| Camera pan | 0.8908 | 0.9495 | 1.2094 | 5.5013 | 5.5167 | 21.3760 | 9.2765 |
+| Noise | 0.9455 | 0.9696 | 1.1992 | 5.4805 | 5.7773 | 21.5307 | 22.7070 |
+
+On still frames, 0.1.4 narrowly led the median and Rust wide had the lowest p95. The results above describe these specific inputs.
+
 On a Windows laptop with an Intel Core i5-13420H, v0.1.5 reduced the median for 1080p BGR camera pan from 0.8857 to 0.8111 ms (8.42%) and noise from 0.9075 to 0.8570 ms (5.56%) against v0.1.4. Those numbers come from 1,200 paired measurements per case with reusable buffers and exact matching outputs. Across all 30 cases the median of the latency changes was -0.42%. The short reverse run favored v0.1.4 on noise. These measurements cover one CPU and specific inputs.
 
 [Read the method and limitations](bench/README.md), [compare all 30 workloads](bench/CASES.md) or [inspect raw nanoseconds](bench/results.json). The test footage belongs to the Ultra Video Group and is excluded from the project.
