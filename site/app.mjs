@@ -20,9 +20,13 @@ $('copy').onclick=async()=>{
     const range=document.createRange();
     range.selectNodeContents(command);
     const selection=window.getSelection();
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-    $('copy').textContent='Command selected — press Ctrl/Cmd+C';
+    if (!selection) {
+      $('copy').textContent='Select the command below'
+    } else {
+      selection.removeAllRanges()
+      selection.addRange(range)
+      $('copy').textContent='Command selected — press Ctrl/Cmd+C'
+    }
   }
   setTimeout(()=>{$('copy').textContent='Copy command'},1800)
 }
