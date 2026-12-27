@@ -87,7 +87,7 @@ priv fn packed_count(a: [u8], b: [u8], t: u8) -> u64 {
 // The caller supplies equal-length, packed row segments. Take a checked
 // slice for each complete block so constant-offset vector loads stay in
 // bounds by construction. Leave any partial final block to the scalar loop.
-@inline(never)
+@inline(always)
 @overflow(wrap)
 priv fn span(a: [u8], b: [u8], c: u64,
              t: u8, vector: bool, wide: bool) -> (u64, u64, u64) {
@@ -252,6 +252,57 @@ priv fn record(mut out: [u64], k: u64, n: u64, x: u64, y: u64, end_x: u64, end_y
     out[k + 4] = if n == 0 { 0 } else { end_y - y }
 }
 
+// Keep dynamic format and scalar handling out of the packed inner loops.
+@inline(never)
+priv fn general_span(a: [u8], b: [u8], c: u64, t: u8, vector: bool, wide: bool) -> (u64, u64, u64) {
+    span(a, b, c, t, vector, wide)
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn packed_frame(a: [u8], b: [u8], width: u64, height: u64, c: u64, t: u8, mut out: [u64]) {
+    let pitch = width * c
+    let total: u64 = 0
+    let left = width
+    let top = height
+    let right: u64 = 0
+    let bottom: u64 = 0
+    for row in 0..height {
+        let i = row * pitch
+        let (hits, first, last) = span(a[i..i + pitch], b[i..i + pitch], c, t, true, false)
+        if hits != 0 {
+            total += hits
+            left = std.num.min(left, first)
+            top = std.num.min(top, row)
+            right = std.num.max(right, last)
+            bottom = row + 1
+            // The count is only a work heuristic. Both x edges must be
+            // observed before skipping horizontal bounds on later rows.
+            if c == 3 && total >= width && left == 0 && right == width && row + 2 < height {
+                // Scan trailing rows backwards once. A hit fixes bottom,
+                // leaving just [row + 1, end) for the contiguous count.
+                // If all are empty, the original bottom is already exact.
+                let end = height
+                while end > row + 1 {
+                    end -= 1
+                    let begin = end * pitch
+                    let n = packed_count(a[begin..begin + pitch], b[begin..begin + pitch], t)
+                    if n != 0 {
+                        bottom = end + 1
+                        total += n
+                        if end > row + 1 {
+                            total += packed_count(a[i + pitch..begin], b[i + pitch..begin], t)
+                        }
+                        break
+                    }
+                }
+                break
+            }
+        }
+    }
+    record(mut out, 0, total, left, top, right, bottom)
+}
+
 /// cfg: width, height, channels, strides A/B, ROI x/y/w/h, threshold,
 /// tile width/height (both 0 to disable), scalar (0 auto, 1 force).
 /// out: [count, x, y, width, height] globally then per tile in raster order.
@@ -285,6 +336,18 @@ pub fn compare(a: [u8], b: [u8], cfg: [u64], mut out: [u64]) -> bool {
     let right: u64 = 0
     let bottom: u64 = 0
     let wide = std.cpu.has_avx512_v4()
+    // Full-frame validation above implies zero ROI origin here. Select
+    // the format once. Keep wider gray vectors on the general path.
+    if cfg[12] == 0 && !tiled && rw == w && rh == h && sa == w * c && sb == sa && w != 0 && h != 0 {
+        if c == 3 && cfg[9] <= 127 && w % 64 == 0 {
+            packed_frame(a, b, w, h, 3, cfg[9].to_u8(), mut out)
+            return true
+        }
+        if c == 1 && !wide && cfg[9] <= 127 && w % 128 == 0 {
+            packed_frame(a, b, w, h, 1, cfg[9].to_u8(), mut out)
+            return true
+        }
+    }
     if rw != 0 && rh != 0 {
         for ty in 0..ny {
             let y = y0 + ty * th
@@ -296,37 +359,10 @@ pub fn compare(a: [u8], b: [u8], cfg: [u64], mut out: [u64]) -> bool {
                 let y1 = h
                 let x2: u64 = 0
                 let y2: u64 = 0
-                let stop = std.num.min(y + th, y0 + rh)
-                // Only whole packed rows may be joined. The input checks
-                // above imply x == 0 when length == w.
-                let packed = cfg[9] <= 127 && c == 3 && cfg[12] == 0 &&
-                    length == w && length % 64 == 0 && sa == w * 3 && sb == sa
-                for row in y..stop {
-                    // The change count is a work heuristic. Only the two
-                    // confirmed edges establish that x bounds cannot grow.
-                    if packed && count >= length && x1 == x && x2 == x + length && row + 1 < stop {
-                        // Count from the bottom until the last hit fixes y2.
-                        // The unvisited interior is then exactly [row, end).
-                        // Empty trailing rows and the last hit are never reread.
-                        let end = stop
-                        while end > row {
-                            end -= 1
-                            let begin = end * sa
-                            let hits = packed_count(a[begin..begin + sa], b[begin..begin + sa], cfg[9].to_u8())
-                            if hits != 0 {
-                                y2 = end + 1
-                                count += hits
-                                if end > row {
-                                    count += packed_count(a[row * sa..begin], b[row * sa..begin], cfg[9].to_u8())
-                                }
-                                break
-                            }
-                        }
-                        break
-                    }
+                for row in y..std.num.min(y + th, y0 + rh) {
                     let i = row * sa + x * c
                     let j = row * sb + x * c
-                    let (hits, first, last) = span(a[i..i + length * c], b[j..j + length * c],
+                    let (hits, first, last) = general_span(a[i..i + length * c], b[j..j + length * c],
                         c, cfg[9].to_u8(), cfg[12] == 0, wide)
                     if hits != 0 {
                         count += hits

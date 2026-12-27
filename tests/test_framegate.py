@@ -276,11 +276,11 @@ def test_dense_rgb_reduction_and_bounds(width, threshold):
     b[10, 0, 0] = 255
     b[10:13, 1:-1, 2] = 255
     b[15, width//2] = 255
-    roi = 0, 1, width, 17
     buf = np.full(512, 999, np.uint64)
     for reverse in [False, True]:
         lhs, rhs = (b, a) if reverse else (a, b)
-        for tile in [None, (width, 9), (64, 7)]:
+        for roi, tile in [((0, 0, width, 19), None), ((0, 1, width, 17), None),
+                          ((0, 1, width, 17), (width, 9)), ((0, 1, width, 17), (64, 7))]:
             r = fg.compare(lhs, rhs, threshold, roi=roi, out=buf, tile=tile)
             ref = fg.compare(lhs, rhs, threshold, roi=roi, tile=tile, scalar=True)
             assert (r.count, *r.rect) == oracle(lhs, rhs, threshold, *roi)
@@ -300,3 +300,19 @@ def test_dense_rgb_requires_actual_edges():
     assert fg.compare(a, b).rect == (0, 0, 192, 10)
     b[10, 3, :] = 1
     assert fg.compare(a, b) == (1523, (0, 0, 192, 11), None)
+
+
+@pytest.mark.parametrize("width", [128, 256, 1920])
+def test_packed_gray_dispatch_and_cutoffs(width):
+    rng = np.random.default_rng(1182)
+    a = rng.integers(0, 256, (11, width), np.uint8)
+    b = a.copy()
+    buf = np.full(6, 999, np.uint64)
+    for t in (0, 12, 126, 127, 128, 255):
+        for region in (np.s_[3, 65:66], np.s_[5:9, 1:-2], np.s_[0::2, :]):
+            b[:] = a
+            b[region] = 255 - a[region]
+            actual = fg.compare(a, b, t, out=buf)
+            assert (actual.count, *actual.rect) == oracle(a, b, t, 0, 0, width, 11)
+            assert actual == fg.compare(a, b, t, scalar=True)
+            assert buf[-1] == 999
