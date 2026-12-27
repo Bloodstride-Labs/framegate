@@ -2,6 +2,8 @@
 
 # Framegate
 
+[![Star framegate on GitHub](https://img.shields.io/github/stars/Bloodstride-Labs/framegate?style=flat&label=Star%20on%20GitHub&color=ef4b37)](https://github.com/Bloodstride-Labs/framegate)
+
 [![CI](https://github.com/Bloodstride-Labs/framegate/actions/workflows/check.yml/badge.svg)](https://github.com/Bloodstride-Labs/framegate/actions/workflows/check.yml) · [Live demo](https://framegate.vercel.app/#demo) · [Release downloads](https://github.com/Bloodstride-Labs/framegate/releases/latest) · [API reference](API.md) · [Benchmarks](bench/README.md)
 
 **Count changed pixels and get their tight bounding rectangle in one pass.** Framegate compares grayscale, RGB or BGR uint8 frames. The same [Blood kernel](native/lib.blood) powers native calls, NumPy and WebAssembly.
@@ -91,3 +93,7 @@ The `--buffers` option builds the CPython extension using the interpreter's deve
 [Contribute](CONTRIBUTING.md) · [Upgrade and maintain](MAINTAINING.md) · [Release history](CHANGELOG.md) · [Security reports](SECURITY.md) · [MIT license](LICENSE)
 
 The website bundles Space Grotesk and IBM Plex Mono with their [font licenses](site/fonts).
+
+## More from Bloodstride Labs
+
+If Framegate helps your work, [star the repository](https://github.com/Bloodstride-Labs/framegate) to find it again. [Explore the other tools](https://bloodstride-labs.vercel.app/#projects) or [follow Bloodstride Labs](https://github.com/Bloodstride-Labs) for new projects.
