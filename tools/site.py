@@ -35,7 +35,7 @@ target["still"] = still["methods"]
 (site / "cases.json").write_text(json.dumps(rows, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
 out = root / "work/framegate"
 out.mkdir(exist_ok=True, parents=True)
-for name in ("index.html", "logo.svg", "app.mjs", "scene.mjs", "framegate.mjs",
+for name in ("index.html", "github-stars.js", "logo.svg", "app.mjs", "scene.mjs", "framegate.mjs",
              "framegate.wasm", "style.css", "cases.json", "LICENSE"):
     shutil.copyfile(site / name, out / name)
 shutil.copytree(site / "fonts", out / "fonts", dirs_exist_ok=True)
