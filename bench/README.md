@@ -4,6 +4,10 @@
 
 All **95,400 timed calls** in the four runs matched the OpenCV pixel count and bounding rectangle on the same input pair. Each workload also matched the outputs saved with v0.1.4. Warmups and separate profiling calls are excluded from this total.
 
+## External comparisons
+
+[Seven workflows on the six focused scenes](ALL-FOCUSED.md) adds a separate 1,200-sample run covering OpenCV, NumPy, Rust imageproc, Rust wide, the current and previous Framegate releases and the scalar path. Its 50,400 timed calls are additional to the four original runs. The site keeps the original experiments selectable and shows a separate full comparison wherever those experiments timed fewer methods.
+
 ## Release comparison
 
 These measurements compare the accelerated Windows cp311-abi3 builds of 0.1.4 and 0.1.5. Both selected v3 and ran on the same logical CPU. The loader checks that each adapter calls its own Blood entry point, that the two addresses differ, and that both are using the accelerated transport. The JSON records the hashes of each adapter and kernel. The [1080p BGR motion study](PROFILE.md) adds two order-balanced comparisons for pan and noise.

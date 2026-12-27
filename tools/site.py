@@ -21,6 +21,11 @@ for key in ("repeat", "extended"):
         if any(row[k] != trial[k] for k in ("w", "h", "channels", "scene", "outputs")):
             raise ValueError("Mismatched benchmark case")
         row[key] = trial["methods"]
+for case in cases("all-focused.json"):
+    target, = (r for r in rows if all(r[k] == case[k] for k in ("w", "h", "channels", "scene")))
+    if case["outputs"] != target["outputs"] or case["methods"].keys() != target["methods"].keys():
+        raise ValueError("Mismatched comparison")
+    target["allFocused"] = case["methods"]
 focus = cases("focus.json")
 for case in focus:
     row, = (r for r in rows if r["h"] == 720 and r["channels"] == 1 and r["scene"] == case["scene"])

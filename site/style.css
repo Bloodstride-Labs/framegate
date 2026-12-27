@@ -117,3 +117,11 @@ a.github-star .star-count[hidden] { display:none; }
 }
 
 a.github-star .star-extra{font:inherit;color:inherit;letter-spacing:normal;margin-left:-4px}
+
+.run-label{font:600 14px/1.5 var(--mono);color:#e3dcdc;margin:24px 0 12px}
+.run-note{font-size:14px;margin:0 0 16px;max-width:74ch}
+#other-run[hidden]{display:none}
+#comparison-summary{display:block;line-height:1.65;font-variant-numeric:tabular-nums}
+#other-run{border-top:1px solid var(--border);margin-top:24px}
+.results:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+@media(max-width:720px){.results td:first-child,.results th:first-child{position:sticky;left:0;background:#101013;z-index:1}}
