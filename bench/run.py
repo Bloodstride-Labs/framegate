@@ -181,6 +181,10 @@ def main():
                   blood=version("blood --version"), clang=version("clang --version"),
                   framegate=fg.__version__, backend=fg.backend, threshold=T,
                   footage=URL, sha256=DIGEST, samples=args.samples, cases=[])
+    report.update(binding=fg.binding,
+                  buffer_sha256=(hashlib.sha256(Path(fg._buffer.__file__).read_bytes()).hexdigest()
+                                 if fg._buffer else None),
+                  previous_binding=getattr(previous, "binding", "ctypes") if previous else None)
     report.update(core=args.core, reverse=args.reverse, pairs_only=args.pairs_only,
                   binary_sha256=digest(fg), warmups=3, shuffle_seed=31415)
     if previous:

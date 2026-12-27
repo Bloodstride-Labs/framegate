@@ -22,6 +22,8 @@ def run(*args, cpu=None):
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--wasm", action="store_true", help="also compile the browser module")
+parser.add_argument("--buffers", action="store_true",
+                    help="also build the CPython 3.11+ buffer transport")
 args = parser.parse_args()
 for action in ("check", "lint", "test"):
     run(action)
@@ -32,3 +34,6 @@ if platform.machine().lower() in {"x86_64", "amd64"}:
     run(*shared, "-o", str(root / "framegate" / ("_v3" + ext)), cpu="x86-64-v3")
 if args.wasm:
     run(*shared, "--target", "wasm32-unknown-unknown", "-o", str(root / "site/framegate.wasm"))
+if args.buffers:
+    from build_buffers import build
+    build()

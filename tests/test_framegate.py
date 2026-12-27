@@ -165,3 +165,66 @@ def test_grouped_rows_and_buffer_access(channels, readonly, pad):
         assert np.shares_memory(out, r.tiles)
         assert fg.compare(a, a, out=out).rect == (0, 0, 0, 0)
         assert r.rect == (1, 1, width-2, 3)
+
+
+@pytest.mark.parametrize("channels", [1, 3, 4])
+@pytest.mark.parametrize("scalar", [False, True])
+def test_packed_dispatch_and_fallback(channels, scalar, monkeypatch):
+    rng = np.random.default_rng(180 + channels)
+    shape = (12, 301) + (() if channels == 1 else (channels,))
+    a = rng.integers(0, 256, shape, np.uint8)
+    b = a.copy()
+    b[2:8, 100:180] ^= 129
+    a.flags.writeable = False
+    b.flags.writeable = False
+    out = np.full(9, 999, np.uint64)
+    other = np.empty_like(out)
+    fast = fg._buffer
+    for threshold in [0, 1, 12, 127, 128, 254, 255]:
+        monkeypatch.setattr(fg, "_buffer", fast)
+        result = fg.compare(a, b, threshold, scalar=scalar, out=out)
+        assert isinstance(result, fg.Result)
+        assert result == fg.compare(a, b, threshold, scalar=scalar)
+        assert tuple(out[:5]) == (result.count, *result.rect)
+        assert list(out[5:]) == [999] * 4
+        if fast:
+            assert fast.compare(a, b, out, threshold, scalar) == tuple(result)
+        monkeypatch.setattr(fg, "_buffer", None)
+        assert result == fg.compare(a, b, threshold, scalar=scalar, out=other)
+        assert (result.count, *result.rect) == oracle(a, b, threshold, 0, 0, 301, 12)
+
+
+def test_output_ownership_and_declined_layouts():
+    full = np.zeros((16, 128), np.uint8)
+    out = np.zeros(5, np.uint64)
+    readonly = out.copy()
+    readonly.flags.writeable = False
+    unaligned = np.zeros(41, np.uint8)[1:].view(np.uint64)
+    for invalid in (readonly, unaligned, full.ravel()[16:56].view(np.uint64),
+                    np.zeros(10, np.uint64)[::2], np.zeros(5, '>u8')):
+        with pytest.raises(ValueError):
+            fg.compare(full, full, out=invalid)
+    # Even aliasing after the first five output words violates the contract.
+    buf = np.zeros(4096, np.uint8)
+    with pytest.raises(ValueError):
+        fg.compare(full, buf[256:2304].reshape(16, 128), out=buf.view(np.uint64))
+    for a in [full[:, :50], full[:1], full[:, :1].copy(), full[:0]]:
+        assert fg.compare(a, a, out=out).count == 0
+        if fg._buffer:
+            assert fg._buffer.compare(a, a, out, 0, 0) is None
+    assert fg.compare(full, full, np.int64(12), out=out).count == 0
+    with pytest.raises(ValueError):
+        fg.compare(full, full, 2**70)
+    assert not full.any()
+
+
+def test_threaded_packed_outputs():
+    a = np.zeros((72, 384), np.uint8)
+    b = np.full_like(a, 128)
+    def compare(t):
+        out = np.empty(5, np.uint64)
+        r = fg.compare(a, b, t, out=out)
+        assert r.count == (a.size if t < 128 else 0)
+        assert tuple(out) == (r.count, *r.rect)
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(compare, range(256)))

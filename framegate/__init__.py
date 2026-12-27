@@ -1,5 +1,6 @@
 """NumPy views and streaming storage for the Framegate Blood kernel."""
 import ctypes as ct
+from importlib import import_module
 from operator import index
 import os
 from pathlib import Path
@@ -9,8 +10,8 @@ from typing import NamedTuple
 
 import numpy as np
 
-__version__ = "0.1.2"
-__all__ = ["compare", "Stream", "Result", "backend"]
+__version__ = "0.1.3"
+__all__ = ["compare", "Stream", "Result", "backend", "binding"]
 _ext = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
 _dir = Path(__file__).parent
 try:
@@ -28,6 +29,24 @@ _call.restype = ct.c_int32
 _config = ct.c_uint64 * 13
 _pack_config = Struct("=13Q").pack
 _read_record = Struct("=5Q").unpack_from
+
+
+def _transport():
+    if (sys.implementation.name != "cpython" or sys.version_info < (3, 11)
+            or os.getenv("FRAMEGATE_CTYPES") == "1"):
+        return None
+    try:
+        module = import_module("._buffer_" + backend, __name__)
+    except ImportError:
+        return None
+    # Never call a different kernel if a same-named DLL was already loaded.
+    return module if module.address() == ct.cast(_call, ct.c_void_p).value else None
+
+
+_buffer = _transport()
+binding = "abi3" if _buffer is not None else "ctypes"
+_u8 = np.dtype(np.uint8)
+_u64 = np.dtype(np.uint64)
 
 
 def _address(array):
@@ -72,6 +91,15 @@ def compare(a, b, threshold=0, *, roi=None, tile=None, out=None, scalar=False):
     threshold. Alpha is ignored. tile=(width,height) enables a grid of
     [count,x,y,w,h] records. out supplies reusable flat uint64 storage.
     """
+    if (_buffer is not None and roi is None and tile is None and
+            type(a) is np.ndarray and type(b) is np.ndarray and
+            a.dtype is _u8 and b.dtype is _u8 and
+            (out is None or (type(out) is np.ndarray and out.dtype is _u64)) and
+            type(threshold) is int and 0 <= threshold <= 255 and type(scalar) is bool):
+        record = _buffer.compare(a, b, out, threshold, scalar)
+        if record is not None:
+            return Result(*record)
+
     w, h, c, sa, na = _frame(a)
     _, _, _, sb, nb = _frame(b)
     if a.shape != b.shape:

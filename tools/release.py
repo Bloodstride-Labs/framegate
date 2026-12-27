@@ -20,7 +20,16 @@ for platform, ext in (("win_amd64", ".dll"), ("linux_x86_64", ".so")):
         for file, member, archive in (("framegate/__init__.py", "framegate/__init__.py", wh),
                                       ("framegate.h", "framegate.h", kit), ("LICENSE", "LICENSE", kit)):
             assert (root / file).read_bytes() == archive.read(member)
-    files.extend([wheel, sdk])
+    accelerated = dist / f"{prefix}-cp311-abi3-{platform}.whl"
+    suffix = ".pyd" if platform == "win_amd64" else ".abi3.so"
+    with zipfile.ZipFile(accelerated) as fast, zipfile.ZipFile(wheel) as portable:
+        assert fast.testzip() is None
+        for file in ("__init__.py", "_baseline" + ext, "_v3" + ext):
+            assert fast.read("framegate/" + file) == portable.read("framegate/" + file)
+        for cpu in ("baseline", "v3"):
+            name = "framegate/_buffer_" + cpu + suffix
+            assert fast.read(name) and name not in portable.namelist()
+    files.extend([wheel, accelerated, sdk])
 npm = dist / f"bloodstride-labs-framegate-{version}.tgz"
 with tarfile.open(npm) as archive:
     for name in ("framegate.wasm", "framegate.mjs", "LICENSE", "README.md", "package.json"):
