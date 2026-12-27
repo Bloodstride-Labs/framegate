@@ -316,3 +316,20 @@ def test_packed_gray_dispatch_and_cutoffs(width):
             assert (actual.count, *actual.rect) == oracle(a, b, t, 0, 0, width, 11)
             assert actual == fg.compare(a, b, t, scalar=True)
             assert buf[-1] == 999
+
+
+@pytest.mark.parametrize("width", [64, 128, 192, 320])
+def test_interleaved_rgb_interior_and_last_block(width):
+    a = np.zeros((15, width, 3), np.uint8)
+    b = a.copy()
+    buf = np.full(6, 999, np.uint64)
+    for height in (3, 4, 5, 8, 9, 15):
+        # First and last rows fix the bounds. A single interior change
+        # probes each block in either half and any odd final block.
+        for block in range((height - 2) * (width // 64)):
+            b.fill(0)
+            b[0] = 13
+            b[height-1, 0, 1] = 13
+            b[1:height-1].reshape(-1, 3)[64*block+63, :] = (12, 13, 255)
+            assert fg.compare(a, b, 12, out=buf) == (width+2, (0, 0, width, height), None)
+            assert buf[-1] == 999

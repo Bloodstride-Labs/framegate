@@ -73,14 +73,28 @@ priv fn packed32(a: [u8], b: [u8], i: u64, t: u8) -> u64 {
 @overflow(wrap)
 priv fn packed_count(a: [u8], b: [u8], t: u8) -> u64 {
     assert a.len == b.len && a.len % 192 == 0 && t <= 127
-    let count: u64 = 0
-    for k in 0..(a.len / 192) {
+    // Interleave two forward streams. The first reads [0, mid), the
+    // second [mid, 2 * mid). An odd final block follows both streams.
+    let n = a.len / 384
+    let mid = n * 192
+    let lo: u64 = 0
+    let hi: u64 = 0
+    for k in 0..n {
         let i = k * 192
+        let j = mid + i
         let aa = a[i..i + 192]
         let bb = b[i..i + 192]
-        count += packed32(aa, bb, 0, t) + packed32(aa, bb, 96, t)
+        let cc = a[j..j + 192]
+        let dd = b[j..j + 192]
+        lo += packed32(aa, bb, 0, t) + packed32(aa, bb, 96, t)
+        hi += packed32(cc, dd, 0, t) + packed32(cc, dd, 96, t)
     }
-    count
+    if mid * 2 < a.len {
+        let aa = a[mid * 2..a.len]
+        let bb = b[mid * 2..b.len]
+        lo += packed32(aa, bb, 0, t) + packed32(aa, bb, 96, t)
+    }
+    lo + hi
 }
 
 // Return count and exclusive x bounds, relative to this span.
@@ -258,10 +272,10 @@ priv fn general_span(a: [u8], b: [u8], c: u64, t: u8, vector: bool, wide: bool) 
     span(a, b, c, t, vector, wide)
 }
 
-@inline(always)
+@inline(never)
 @overflow(wrap)
-priv fn packed_frame(a: [u8], b: [u8], width: u64, height: u64, c: u64, t: u8, mut out: [u64]) {
-    let pitch = width * c
+priv fn packed_frame(a: [u8], b: [u8], width: u64, height: u64, t: u8, mut out: [u64]) {
+    let pitch = width * 3
     let total: u64 = 0
     let left = width
     let top = height
@@ -269,7 +283,7 @@ priv fn packed_frame(a: [u8], b: [u8], width: u64, height: u64, c: u64, t: u8, m
     let bottom: u64 = 0
     for row in 0..height {
         let i = row * pitch
-        let (hits, first, last) = span(a[i..i + pitch], b[i..i + pitch], c, t, true, false)
+        let (hits, first, last) = span(a[i..i + pitch], b[i..i + pitch], 3, t, true, false)
         if hits != 0 {
             total += hits
             left = std.num.min(left, first)
@@ -278,7 +292,7 @@ priv fn packed_frame(a: [u8], b: [u8], width: u64, height: u64, c: u64, t: u8, m
             bottom = row + 1
             // The count is only a work heuristic. Both x edges must be
             // observed before skipping horizontal bounds on later rows.
-            if c == 3 && total >= width && left == 0 && right == width && row + 2 < height {
+            if total >= width && left == 0 && right == width && row + 2 < height {
                 // Scan trailing rows backwards once. A hit fixes bottom,
                 // leaving just [row + 1, end) for the contiguous count.
                 // If all are empty, the original bottom is already exact.
@@ -336,17 +350,11 @@ pub fn compare(a: [u8], b: [u8], cfg: [u64], mut out: [u64]) -> bool {
     let right: u64 = 0
     let bottom: u64 = 0
     let wide = std.cpu.has_avx512_v4()
-    // Full-frame validation above implies zero ROI origin here. Select
-    // the format once. Keep wider gray vectors on the general path.
-    if cfg[12] == 0 && !tiled && rw == w && rh == h && sa == w * c && sb == sa && w != 0 && h != 0 {
-        if c == 3 && cfg[9] <= 127 && w % 64 == 0 {
-            packed_frame(a, b, w, h, 3, cfg[9].to_u8(), mut out)
-            return true
-        }
-        if c == 1 && !wide && cfg[9] <= 127 && w % 128 == 0 {
-            packed_frame(a, b, w, h, 1, cfg[9].to_u8(), mut out)
-            return true
-        }
+    // These checks and ROI validation imply that the origin is zero.
+    if c == 3 && !tiled && cfg[12] == 0 && cfg[9] <= 127 && w % 64 == 0 &&
+       rw == w && rh == h && sa == w * 3 && sb == sa && w != 0 && h != 0 {
+        packed_frame(a, b, w, h, cfg[9].to_u8(), mut out)
+        return true
     }
     if rw != 0 && rh != 0 {
         for ty in 0..ny {
