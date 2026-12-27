@@ -1,10 +1,38 @@
-<img src="site/logo.svg" width="72" alt="Framegate">
+<img src="site/logo.svg" width="76" alt="Framegate">
 
 # Framegate
 
-[![CI](https://github.com/Bloodstride-Labs/framegate/actions/workflows/check.yml/badge.svg)](https://github.com/Bloodstride-Labs/framegate/actions/workflows/check.yml) · [Releases](https://github.com/Bloodstride-Labs/framegate/releases/latest) · [API](API.md)
+[![CI](https://github.com/Bloodstride-Labs/framegate/actions/workflows/check.yml/badge.svg)](https://github.com/Bloodstride-Labs/framegate/actions/workflows/check.yml) · [Live demo](https://framegate.vercel.app/#demo) · [Release downloads](https://github.com/Bloodstride-Labs/framegate/releases/latest) · [API reference](API.md) · [Benchmarks](bench/README.md)
 
-Framegate counts changed pixels and returns their tight bounding rectangle in one pass over two frames. The Blood kernel also reports counts and rectangles for an optional tile grid. The native library and browser module use the same source.
+**Count changed pixels and get their tight bounding rectangle in one pass.** Framegate compares grayscale, RGB or BGR uint8 frames. The same [Blood kernel](native/lib.blood) powers native calls, NumPy and WebAssembly.
+
+Use the count to decide whether to process a frame. Use the rectangle or optional tile grid to locate the changes. Framegate compares pixel values. It does not distinguish object motion from exposure changes or camera movement.
+
+## Install
+
+Choose one package from [v0.1.0](https://github.com/Bloodstride-Labs/framegate/releases/tag/v0.1.0). The wheels need 64-bit Python 3.10+ and a compatible NumPy 2.x release. Linux binaries were tested on Ubuntu 24.04 x86-64 and carry a linux_x86_64 tag with no manylinux claim.
+
+```sh
+# Windows x64
+python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.0/framegate-0.1.0-py3-none-win_amd64.whl
+
+# Linux x86-64
+python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.0/framegate-0.1.0-py3-none-linux_x86_64.whl
+
+# Browser or Node.js
+npm install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.0/bloodstride-labs-framegate-0.1.0.tgz
+```
+
+The [JavaScript package](site/README.md) uses WebAssembly SIMD and BigInt. The C SDK ZIPs include a generated header, libraries and [sample program](examples/pair.c). Run the example from the unpacked SDK directory with Clang on PATH.
+
+```sh
+# Windows with MSVC and Windows SDK
+clang pair.c _baseline.lib -o pair.exe
+# Linux
+clang pair.c ./_baseline.so -o pair
+```
+
+## Compare frames
 
 ```python
 import numpy as np
@@ -14,7 +42,48 @@ a = np.zeros((720, 1280, 3), np.uint8)
 b = a.copy()
 b[100:120, 200:205, 2] = 25
 result = fg.compare(a, b, threshold=12, tile=(64, 64))
-print(result.count, result.rect)  # 100 (200, 100, 5, 20)
+print(result.count, result.rect)    # 100 (200, 100, 5, 20)
+print(result.tiles.shape)           # (12, 20, 5)
+
+# A reusable global record plus four 64 × 64 tile records.
+buf = np.empty(25, dtype=np.uint64)
+r = fg.compare(a, b, 12, roi=(160, 64, 128, 128), tile=(64, 64), out=buf)
+print(r.tiles[0, 0].tolist())       # [100, 200, 100, 5, 20]
+
+stream = fg.Stream(12)
+assert stream.push(a) is None
+print(stream.push(b).rect)          # (200, 100, 5, 20)
 ```
 
-A pixel counts once if any non-alpha channel differs by more than the threshold. Grayscale, RGB and BGR uint8 arrays can have independent row strides. Rectangles are full-frame (x, y, width, height). An empty result has four zeros. See [the API](API.md) for regions, buffers, streaming and C embedding.
+- A pixel counts **once** when any corresponding non-alpha channel differs by **more than** the threshold. Keep the same channel order in both frames. Four-channel input ignores alpha.
+- Rectangles are full-frame (x, y, width, height). Zero changes produce four zeros. Tile records hold count followed by the rectangle. Preserve reusable tile results with `.copy()` before the next write.
+- Row padding is allowed. Both frames must have packed pixels, the same shape and positive row strides for nonempty inputs. See [layout and validation](API.md).
+- `fg.backend` reports the selected native build. NumPy can select x86-64-v3 when the CPU and OS support it. A generic baseline ships in both wheels. Request `scalar=True` for the scalar algorithm.
+- [Read a video stream](examples/stream.py) or [try the browser example](https://framegate.vercel.app/#demo). The browser can use its own sample, a local file or an opt-in camera.
+
+## Measurements
+
+On one Windows laptop with an Intel Core i5-13420H, a 1080p BGR pair from the HoneyBee sequence took a median 2.699 ms with Framegate and 2.094 ms with a fused Rust wide comparator. OpenCV with one thread took 12.654 ms, imageproc took 12.586 ms and NumPy took 55.257 ms. These are 30 samples per workflow over three frame pairs with reused buffers. A same-build repeat showed substantial variation across the suite.
+
+[Read the method and limitations](bench/README.md), [compare all 30 workloads](bench/CASES.md) or [inspect raw nanoseconds](bench/results.json). The test footage belongs to the Ultra Video Group and is excluded from the project.
+
+## Build
+
+Use [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Clang 16 or later, wasm-ld, Node.js 22+ and Python 3.12. Windows also needs MSVC Build Tools, Windows SDK and lld-link. Put the tools on PATH. The pinned compiler itself needs a supported build host. On x86-64 use a v3-capable build machine even when targeting the generic library.
+
+```sh
+python -m pip install -r requirements-dev.txt
+python tools/build.py --wasm
+python -m pytest -q
+node tests/wasm.mjs
+python tools/package.py
+npm pack ./site --pack-destination dist --ignore-scripts
+```
+
+Omit `--wasm` for just the native library. Blood consumers can use the [native package](native/package.blood) directly. For local site testing run `python tools/site.py` followed by `python -m http.server 8764 --bind 127.0.0.1 --directory work/framegate`. Open [the local site](http://127.0.0.1:8764).
+
+## Project
+
+[Contribute](CONTRIBUTING.md) · [Upgrade and maintain](MAINTAINING.md) · [Release history](CHANGELOG.md) · [Security reports](SECURITY.md) · [MIT license](LICENSE)
+
+The website bundles Space Grotesk and IBM Plex Mono with their [font licenses](site/fonts).

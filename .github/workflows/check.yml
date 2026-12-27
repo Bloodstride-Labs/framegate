@@ -90,6 +90,26 @@ jobs:
           FRAMEGATE_BASELINE: '1'
       - run: python tools/package.py
       - run: npm pack ./site --pack-destination dist --ignore-scripts
+      - name: Exercise installed Windows and JavaScript packages
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP installed
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          python -m pip install --no-deps (Get-Item dist/*.whl).FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath (Get-Item dist/*.zip).FullName -DestinationPath $stage
+          npm install --no-audit --no-fund --prefix $stage --ignore-scripts (Get-Item dist/*.tgz).FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item tests/test_framegate.py $stage
+          (Get-Content -Raw tests/wasm.mjs).Replace('../site/', './node_modules/@bloodstride-labs/framegate/') | Set-Content (Join-Path $stage test.mjs)
+          Set-Location $stage
+          python -m pytest -q test_framegate.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node test.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          clang pair.c _baseline.lib -o pair.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./pair.exe
       - uses: actions/upload-artifact@v4
         with:
           name: framegate-windows
