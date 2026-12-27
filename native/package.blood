@@ -1,0 +1,5 @@
+Package {
+    name: "framegate"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["fg_compare"] }
+}

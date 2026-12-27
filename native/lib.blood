@@ -1,0 +1,189 @@
+namespace framegate
+
+priv const LIMIT: u64 = 2147483647
+
+// Unsigned saturated differences avoid signed-byte overflow at 128 and 255.
+@inline(always)
+priv fn lanes(a: [u8], b: [u8], i: u64, j: u64, t: u8) -> u64 {
+    let p = std.simd.u8x32.load_slice(a, i)
+    let q = std.simd.u8x32.load_slice(b, j)
+    let d = std.simd.u8x32.sat_sub(p, q) | std.simd.u8x32.sat_sub(q, p)
+    std.simd.boolx32.bitmask(d > std.simd.u8x32.splat(t)).to_u64()
+}
+
+@inline(always)
+priv fn wide_lanes(a: [u8], b: [u8], i: u64, j: u64, t: u8) -> u64 {
+    let p = std.simd.u8x64.load_slice(a, i)
+    let q = std.simd.u8x64.load_slice(b, j)
+    let d = std.simd.u8x64.sat_sub(p, q) | std.simd.u8x64.sat_sub(q, p)
+    std.simd.boolx64.bitmask(d > std.simd.u8x64.splat(t))
+}
+
+@inline(always)
+priv fn differs(p: u8, q: u8, t: u8) -> bool {
+    if p > q { p - q > t } else { q - p > t }
+}
+
+// Return count and exclusive x bounds, relative to this span.
+// RGB masks split on a pixel boundary every 48 bits. Keep bit zero of
+// each triplet so a change in two or three channels still counts once.
+@overflow(wrap)
+priv fn span(a: [u8], b: [u8], i: u64, j: u64, n: u64, c: u64,
+             t: u8, vector: bool, wide: bool) -> (u64, u64, u64) {
+    let count: u64 = 0
+    let first = n
+    let last: u64 = 0
+    let x: u64 = 0
+    if vector && c == 1 {
+        while x + 64 <= n {
+            let bits = if wide {
+                wide_lanes(a, b, i + x, j + x, t)
+            } else {
+                lanes(a, b, i + x, j + x, t) | (lanes(a, b, i + x + 32, j + x + 32, t) << 32)
+            }
+            count += bits.popcount()
+            if bits != 0 {
+                first = std.num.min(first, x + bits.trailing_zeros())
+                last = x + 64 - bits.leading_zeros()
+            }
+            x += 64
+        }
+        if x + 32 <= n {
+            let bits = lanes(a, b, i + x, j + x, t)
+            count += bits.popcount()
+            if bits != 0 {
+                first = std.num.min(first, x + bits.trailing_zeros())
+                last = x + 64 - bits.leading_zeros()
+            }
+            x += 32
+        }
+    }
+    if vector && c == 3 {
+        while x + 32 <= n {
+            let p = i + 3 * x
+            let q = j + 3 * x
+            let l = lanes(a, b, p, q, t)
+            let m = lanes(a, b, p + 32, q + 32, t)
+            let r = lanes(a, b, p + 64, q + 64, t)
+            let u = l | (m << 32)
+            let v = (m >> 16) | (r << 16)
+            let lo = (u | (u >> 1) | (u >> 2)) & 0x249249249249
+            let hi = (v | (v >> 1) | (v >> 2)) & 0x249249249249
+            count += lo.popcount() + hi.popcount()
+            if lo != 0 {
+                first = std.num.min(first, x + lo.trailing_zeros() / 3)
+                last = x + 1 + (63 - lo.leading_zeros()) / 3
+            }
+            if hi != 0 {
+                first = std.num.min(first, x + 16 + hi.trailing_zeros() / 3)
+                last = x + 17 + (63 - hi.leading_zeros()) / 3
+            }
+            x += 32
+        }
+    }
+    if vector && c == 4 {
+        while x + 8 <= n {
+            let mask = lanes(a, b, i + 4 * x, j + 4 * x, t)
+            let bits = (mask | (mask >> 1) | (mask >> 2)) & 0x11111111
+            count += bits.popcount()
+            if bits != 0 {
+                first = std.num.min(first, x + bits.trailing_zeros() / 4)
+                last = x + 1 + (63 - bits.leading_zeros()) / 4
+            }
+            x += 8
+        }
+    }
+    while x < n {
+        let p = i + c * x
+        let q = j + c * x
+        if differs(a[p], b[q], t) || (c != 1 && (differs(a[p + 1], b[q + 1], t) ||
+            differs(a[p + 2], b[q + 2], t))) {
+            first = std.num.min(first, x)
+            last = x + 1
+            count += 1
+        }
+        x += 1
+    }
+    (count, first, last)
+}
+
+priv fn record(mut out: [u64], k: u64, n: u64, x: u64, y: u64, end_x: u64, end_y: u64) {
+    out[k] = n
+    out[k + 1] = if n == 0 { 0 } else { x }
+    out[k + 2] = if n == 0 { 0 } else { y }
+    out[k + 3] = if n == 0 { 0 } else { end_x - x }
+    out[k + 4] = if n == 0 { 0 } else { end_y - y }
+}
+
+/// cfg: width, height, channels, strides A/B, ROI x/y/w/h, threshold,
+/// tile width/height (both 0 to disable), scalar (0 auto, 1 force).
+/// out: [count, x, y, width, height] globally then per tile in raster order.
+pub fn compare(a: [u8], b: [u8], cfg: [u64], mut out: [u64]) -> bool {
+    if cfg.len != 13 { return false }
+    for k in 0..13 {
+        if cfg[k] > LIMIT { return false }
+    }
+    let w = cfg[0]
+    let h = cfg[1]
+    let c = cfg[2]
+    let sa = cfg[3]
+    let sb = cfg[4]
+    let x0 = cfg[5]
+    let y0 = cfg[6]
+    let rw = cfg[7]
+    let rh = cfg[8]
+    let tiled = cfg[10] != 0
+    if (c != 1 && c != 3 && c != 4) || cfg[9] > 255 || cfg[12] > 1 ||
+        tiled != (cfg[11] != 0) || x0 + rw > w || y0 + rh > h { return false }
+    if h != 0 && w != 0 && (sa < w * c || sb < w * c ||
+        a.len < (h - 1) * sa + w * c || b.len < (h - 1) * sb + w * c) { return false }
+    let tw = if tiled { cfg[10] } else { std.num.max(rw, 1) }
+    let th = if tiled { cfg[11] } else { std.num.max(rh, 1) }
+    let nx = (rw + tw - 1) / tw
+    let ny = (rh + th - 1) / th
+    if out.len < 5 || (tiled && (out.len / 5 - 1) < nx * ny) { return false }
+    let total: u64 = 0
+    let left = w
+    let top = h
+    let right: u64 = 0
+    let bottom: u64 = 0
+    let wide = std.cpu.has_avx512_v4()
+    if rw != 0 && rh != 0 {
+        for ty in 0..ny {
+            let y = y0 + ty * th
+            for tx in 0..nx {
+                let x = x0 + tx * tw
+                let length = std.num.min(tw, rw + x0 - x)
+                let count: u64 = 0
+                let x1 = w
+                let y1 = h
+                let x2: u64 = 0
+                let y2: u64 = 0
+                for row in y..std.num.min(y + th, y0 + rh) {
+                    let (hits, first, last) = span(a, b, row * sa + x * c, row * sb + x * c,
+                        length, c, cfg[9].to_u8(), cfg[12] == 0, wide)
+                    if hits != 0 {
+                        count += hits
+                        x1 = std.num.min(x1, x + first)
+                        x2 = std.num.max(x2, x + last)
+                        y1 = std.num.min(y1, row)
+                        y2 = row + 1
+                    }
+                }
+                if tiled { record(mut out, 5 * (1 + ty * nx + tx), count, x1, y1, x2, y2) }
+                total += count
+                left = std.num.min(left, x1)
+                top = std.num.min(top, y1)
+                right = std.num.max(right, x2)
+                bottom = std.num.max(bottom, y2)
+            }
+        }
+    }
+    record(mut out, 0, total, left, top, right, bottom)
+    true
+}
+
+@export("fg_compare")
+pub fn export_compare(a: [u8], b: [u8], cfg: [u64], mut out: [u64]) -> i32 {
+    if compare(a, b, cfg, mut out) { 1 } else { -1 }
+}

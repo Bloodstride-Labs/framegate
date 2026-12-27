@@ -1,0 +1,34 @@
+"""Build from a pinned Blood installation. No downloads."""
+import argparse
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+
+root = Path(__file__).resolve().parents[1]
+src = Path(os.environ.get("FRAMEGATE_SOURCE", root / "native")).resolve()
+ext = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
+
+
+def run(*args, cpu=None):
+    env = os.environ.copy()
+    env.pop("BLOOD_CPU", None)
+    if cpu:
+        env["BLOOD_CPU"] = cpu
+    print(">", cpu or "default", "blood", *args, flush=True)
+    subprocess.run(["blood", *args], check=True, cwd=src, env=env)
+
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--wasm", action="store_true", help="also compile the browser module")
+args = parser.parse_args()
+for action in ("check", "lint", "test"):
+    run(action)
+shared = ("build", "framegate", "--emit", "cdylib", "--opt", "3")
+run(*shared, "--emit-header", str(root / "framegate.h"),
+    "-o", str(root / "framegate" / ("_baseline" + ext)), cpu="generic")
+if platform.machine().lower() in {"x86_64", "amd64"}:
+    run(*shared, "-o", str(root / "framegate" / ("_v3" + ext)), cpu="x86-64-v3")
+if args.wasm:
+    run(*shared, "--target", "wasm32-unknown-unknown", "-o", str(root / "site/framegate.wasm"))

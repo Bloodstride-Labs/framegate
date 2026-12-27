@@ -1,0 +1,10 @@
+{
+  "name": "@bloodstride-labs/framegate",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "Count changed pixels and get exact bounds in Blood via WebAssembly",
+  "repository": "github:Bloodstride-Labs/framegate",
+  "exports": { ".": "./framegate.mjs", "./framegate.wasm": "./framegate.wasm" },
+  "files": ["framegate.mjs", "framegate.wasm", "README.md", "LICENSE"]
+}

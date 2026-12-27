@@ -1,0 +1,107 @@
+import ctypes as ct
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+import pytest
+from hypothesis import given, settings, strategies as st
+
+import framegate as fg
+
+
+def oracle(a, b, t, x, y, w, h):
+    d = np.abs(a[y:y+h, x:x+w].astype(np.int16) - b[y:y+h, x:x+w])
+    mask = d > t if a.ndim == 2 else (d[..., :3] > t).any(axis=2)
+    yy, xx = np.where(mask)
+    if not xx.size:
+        return (0,) * 5
+    return len(xx), x + xx.min(), y + yy.min(), np.ptp(xx) + 1, np.ptp(yy) + 1
+
+
+@settings(max_examples=250, deadline=None, derandomize=True)
+@given(st.integers(0, 2**32-1), st.sampled_from([1, 3, 4]),
+       st.sampled_from([0, 1, 7, 8, 15, 31, 32, 33, 63, 64, 65, 96, 127, 192, 321]),
+       st.integers(0, 24), st.sampled_from([0, 1, 32, 100, 127, 128, 200, 254, 255]))
+def test_roi(seed, c, w, h, threshold):
+    rng = np.random.default_rng(seed)
+    def array(pad):
+        shape = (h, w + pad) + (() if c == 1 else (c,))
+        return rng.integers(0, 256, shape, np.uint8)[:, :w]
+    a, b = array(5), array(9)
+    x, y = int(rng.integers(w+1)), int(rng.integers(h+1))
+    rw, rh = int(rng.integers(w-x+1)), int(rng.integers(h-y+1))
+    if seed % 2:
+        x, y, rw, rh = 0, 0, w, h
+    tw, th = int(rng.integers(1, 150)), int(rng.integers(1, 12))
+    roi = x, y, rw, rh
+    for scalar in [False, True]:
+        for tile in [None, (tw, th)]:
+            result = fg.compare(a, b, threshold, scalar=scalar, tile=tile, roi=roi)
+            assert (result.count, *result.rect) == oracle(a, b, threshold, *roi)
+            if tile:
+                assert result.tiles.shape == ((rh+th-1)//th, (rw+tw-1)//tw, 5)
+                assert result.tiles[..., 0].sum() == result.count
+                for iy, row in enumerate(result.tiles):
+                    for ix, record in enumerate(row):
+                        expected = oracle(a, b, threshold, x+ix*tw, y+iy*th,
+                                          min(tw, rw-ix*tw), min(th, rh-iy*th))
+                        assert tuple(record) == expected
+
+
+@pytest.mark.parametrize("c", [1, 3, 4])
+def test_exact_pixels_and_threshold(c):
+    a = np.zeros((3, 129, c), np.uint8)
+    if c == 1:
+        a = a[..., 0]
+    for i in range(129*c):
+        b = a.copy()
+        b.reshape(-1)[129*c + i] = 255
+        changed = i % c != 3
+        r = fg.compare(a, b, 254)
+        assert r.count == int(changed)
+        assert r.rect == ((i//c, 1, 1, 1) if changed else (0,)*4)
+        assert fg.compare(b, a, 255).count == 0
+
+
+def test_stream():
+    stream = fg.Stream(5, tile=(5, 5))
+    a = np.zeros((7, 8, 3), np.uint8)
+    assert stream.push(a) is None
+    a[-1, -1] = 6
+    first = stream.push(a)
+    assert first.count == 1 and first.rect == (7, 6, 1, 1)
+    with pytest.raises(ValueError):
+        stream.push(a[:3])
+    second = stream.push(a)
+    assert second.count == 0 and not second.tiles.any()
+    assert np.shares_memory(first.tiles, second.tiles)
+    stream.reset()
+    assert stream.push(a[:3]) is None
+
+
+def test_validation():
+    a = np.zeros((8, 8), np.uint8)
+    for opts in [dict(roi=(1, 0, 8, 2)), dict(tile=(1, 0)), dict(threshold=-1),
+                 dict(out=np.empty(4, np.uint64)), dict(out=a.view(np.uint64).ravel()),
+                 dict(threshold=256), dict(scalar=2)]:
+        with pytest.raises(ValueError):
+            fg.compare(a, a, **opts)
+    for b in (a.T, a[::-1], a[:, ::2], a[:, :4], np.zeros((8, 8, 2), np.uint8)):
+        with pytest.raises(ValueError):
+            fg.compare(a, b)
+    with pytest.raises(TypeError):
+        fg.compare(a, a.astype(np.float32))
+    cfg = (ct.c_uint64 * 13)(8, 8, 1, 8, 8, 0, 0, 8, 8, 0, 0, 0, 0)
+    out = (ct.c_uint64 * 5)()
+    assert fg._call(a.ctypes.data, 63, a.ctypes.data, 64, cfg, 13, out, 5) == -1
+
+
+def test_threads_and_reuse():
+    a = np.zeros((64, 1024), np.uint8)
+    b = np.full_like(a, 10)
+    def compare(t):
+        dst = np.full(11, 42, np.uint64)
+        r = fg.compare(a, b, t, tile=(1024, 64), out=dst)
+        assert dst[-1] == 42 and r.count == (a.size if t < 10 else 0)
+        assert np.shares_memory(dst, r.tiles)
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(compare, range(50)))

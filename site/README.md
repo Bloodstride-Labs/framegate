@@ -1,0 +1,18 @@
+# @bloodstride-labs/framegate
+
+One-pass frame differencing with the same Blood kernel as the native package. Designed for browsers with WebAssembly SIMD and BigInt.
+
+```js
+import { createFramegate } from '@bloodstride-labs/framegate'
+const open = await createFramegate()
+const stream = open(640, 360, { channels: 4, tile: [64, 64] })
+function onFrame(imageData) {
+  const result = stream.push(imageData.data, 12)
+  if (result) console.log(result.count, result.rect)
+}
+// Call stream.close() when finished.
+```
+
+Serve framegate.wasm beside framegate.mjs, or pass the module URL, WebAssembly.Module or bytes to createFramegate. For Node use readFile and pass the bytes. open(width, height, options) accepts channels (1, 3 or 4, default 4), stride in bytes, roi [x,y,width,height], tile [width,height] and scalar. The layout applies to both inputs. Use Uint8Array or Uint8ClampedArray.
+
+compare(a,b,threshold=0) clears streaming history. push(frame,threshold=0) returns null on the first frame. reset() forgets the previous frame. Results contain count, rect, tiles, columns and rows. A pixel counts once if any non-alpha channel changes by more than the threshold. Rectangles use full-frame x,y,width,height. Empty results have all zeros. When enabled, tiles is a row-major BigUint64Array with five words per tile (count,x,y,width,height). Copy it with slice() before reuse, closing, or opening a session that may grow memory. Reuse sessions for stable dimensions and close them when done. See the [full contract](https://github.com/Bloodstride-Labs/framegate/blob/HEAD/API.md).
