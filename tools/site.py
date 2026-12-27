@@ -21,6 +21,12 @@ for key in ("repeat", "extended"):
         if any(row[k] != trial[k] for k in ("w", "h", "channels", "scene", "outputs")):
             raise ValueError("Mismatched benchmark case")
         row[key] = trial["methods"]
+focus = cases("focus.json")
+for case in focus:
+    row, = (r for r in rows if r["h"] == 720 and r["channels"] == 1 and r["scene"] == case["scene"])
+    if row["outputs"] != case["outputs"]:
+        raise ValueError("Mismatched focused output")
+    row["focus"] = case["methods"]
 (site / "cases.json").write_text(json.dumps(rows, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
 out = root / "work/framegate"
 out.mkdir(exist_ok=True, parents=True)

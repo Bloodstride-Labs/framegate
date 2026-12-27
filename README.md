@@ -10,18 +10,20 @@ Use the count to decide whether to process a frame. Use the rectangle or optiona
 
 ## Install
 
-Choose one package from [v0.1.2](https://github.com/Bloodstride-Labs/framegate/releases/tag/v0.1.2). The wheels need 64-bit Python 3.10+ and a compatible NumPy 2.x release. Linux binaries were tested on Ubuntu 24.04 x86-64 and carry a linux_x86_64 tag with no manylinux claim.
+For standard 64-bit CPython 3.11+ with NumPy 2.x, choose the **cp311-abi3** wheel. It adds a small optional buffer adapter for packed full-frame calls. The **py3-none** compatibility wheel retains the ctypes binding for Python 3.10+ on the same platforms. Choose one wheel per environment. When switching between wheel variants of the same version, use pip's `--force-reinstall --no-deps` with NumPy already installed. Linux was tested on Ubuntu 24.04 x86-64 with no manylinux claim.
 
 ```sh
-# Windows x64
-python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.2/framegate-0.1.2-py3-none-win_amd64.whl
+# Windows x64, standard CPython 3.11+
+python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.3/framegate-0.1.3-cp311-abi3-win_amd64.whl
 
-# Linux x86-64
-python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.2/framegate-0.1.2-py3-none-linux_x86_64.whl
+# Linux x86-64, standard CPython 3.11+
+python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.3/framegate-0.1.3-cp311-abi3-linux_x86_64.whl
 
 # Browser or Node.js
-npm install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.2/bloodstride-labs-framegate-0.1.2.tgz
+npm install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.3/bloodstride-labs-framegate-0.1.3.tgz
 ```
+
+For Python 3.10 or a ctypes-only installation, download the [Windows](https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.3/framegate-0.1.3-py3-none-win_amd64.whl) or [Linux](https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.3/framegate-0.1.3-py3-none-linux_x86_64.whl) compatibility wheel. The same platform's two wheels ship identical Blood libraries. Check the active binding with `python -c "import framegate as fg; print(fg.binding, fg.backend)"`. See [v0.1.3](https://github.com/Bloodstride-Labs/framegate/releases/tag/v0.1.3) for hashes and all packages.
 
 The [JavaScript package](site/README.md) uses WebAssembly SIMD and BigInt. The C SDK ZIPs include a generated header, libraries and [sample program](examples/pair.c). Run the example from the unpacked SDK directory with Clang on PATH.
 
@@ -58,14 +60,14 @@ print(stream.push(b).rect)          # (200, 100, 5, 20)
 - A pixel counts **once** when any corresponding non-alpha channel differs by **more than** the threshold. Keep the same channel order in both frames. Four-channel input ignores alpha.
 - Rectangles are full-frame (x, y, width, height). Zero changes produce four zeros. Tile records hold count followed by the rectangle. Preserve reusable tile results with `.copy()` before the next write.
 - Row padding is allowed. Both frames must have packed pixels, the same shape and positive row strides for nonempty inputs. See [layout and validation](API.md).
-- `fg.backend` reports the selected native build. NumPy can select x86-64-v3 when the CPU and OS support it. A generic baseline ships in both wheels. Request `scalar=True` for the scalar algorithm.
+- `fg.backend` reports the selected native build. NumPy can select x86-64-v3 when the CPU and OS support it. A generic baseline ships in every wheel. Request `scalar=True` for the scalar algorithm.
 - [Read a video stream](examples/stream.py) or [try the browser example](https://framegate.vercel.app/#demo). The browser can use its own sample, a local file or an opt-in camera.
 
 ## Measurements
 
-On a Windows laptop with an Intel Core i5-13420H, all 30 cases had lower median latency in an extended comparison against v0.1.1. With 1,200 matched pairs per case, the median reduction across cases was **7.7%**. The p95 fell in 28 cases and rose by 2.3% and 6.0% in two 4K BGR cases.
+The accelerated Python binding had lower median latency than the fused Rust wide workflow on all three targeted 720p grayscale scenes in both full runs. In a separate 1,200-round test with balanced order, medians were 73.4 µs on still frames, 75.1 µs on localized motion and 79.3 µs on HoneyBee. The Rust wrapper took 80.9, 82.0 and 87.8 µs respectively. The change is in Python buffer handling. The underlying Blood implementation is unchanged.
 
-In two full-suite runs, the public API had lower median latency than the fused Rust wide comparator in 22 and 25 of 30 cases. Rust still led in both on 720p grayscale still, patch and HoneyBee. [See the profile](bench/PROFILE.md) and [paired results](bench/PAIRED.md) for the effect of adapter overhead, shorter-run fluctuations and uncertainty.
+Across 30 workloads on one Windows i5-13420H laptop, median latency fell in 28 cases versus v0.1.2. The median reduction across cases was 6.25%. Two 4K BGR medians rose by 1.5% and 0.3%. See the [focused comparison](bench/PROFILE.md) and [matched releases](bench/PAIRED.md) for single-machine limitations and uncertainty.
 
 [Read the method and limitations](bench/README.md), [compare all 30 workloads](bench/CASES.md) or [inspect raw nanoseconds](bench/results.json). The test footage belongs to the Ultra Video Group and is excluded from the project.
 
@@ -75,14 +77,14 @@ Use [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Cla
 
 ```sh
 python -m pip install -r requirements-dev.txt
-python tools/build.py --wasm
+python tools/build.py --wasm --buffers
 python -m pytest -q
 node tests/wasm.mjs
-python tools/package.py
+python tools/package.py --buffers
 npm pack ./site --pack-destination dist --ignore-scripts
 ```
 
-Omit `--wasm` for just the native library. Blood consumers can use the [native package](native/package.blood) directly. For local site testing run `python tools/site.py` followed by `python -m http.server 8764 --bind 127.0.0.1 --directory work/framegate`. Open [the local site](http://127.0.0.1:8764).
+The `--buffers` option builds the CPython extension using the interpreter's development headers. On Windows it needs python3.lib as well. Omit this option from both commands for ctypes only. Omit `--wasm` to skip the browser build. Blood consumers can use the [native package](native/package.blood) directly. For local site testing run `python tools/site.py` followed by `python -m http.server 8764 --bind 127.0.0.1 --directory work/framegate`. Open [the local site](http://127.0.0.1:8764).
 
 ## Project
 

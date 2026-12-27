@@ -1,38 +1,40 @@
-# Framegate 0.1.2 measurements
+# Framegate 0.1.3 measurements
 
-[Profile](PROFILE.md) · [Matched call timings](CALLS.md) · [All workflows](CASES.md) · [Release comparison](PAIRED.md) · [v0.1.1 archive](https://github.com/Bloodstride-Labs/framegate/tree/v0.1.1/bench)
+[Profile](PROFILE.md) · [Matched call timings](CALLS.md) · [All workflows](CASES.md) · [Release comparison](PAIRED.md) · [v0.1.2 archive](https://github.com/Bloodstride-Labs/framegate/tree/v0.1.2/bench)
 
-All **95,400 timed calls** in the four runs matched the OpenCV pixel count and bounding rectangle on the same input pair. Each workload also matched the outputs saved with v0.1.1. Warmups and separate profiling calls are excluded from this total.
+All **95,400 timed calls** in the four runs matched the OpenCV pixel count and bounding rectangle on the same input pair. Each workload also matched the outputs saved with v0.1.2. Warmups and separate profiling calls are excluded from this total.
 
 ## Release comparison
 
-The two full runs use the same six workflows as the [previous release](https://github.com/Bloodstride-Labs/framegate/tree/v0.1.1/bench) plus its released Windows wheel as a paired control. The other two runs isolate the two releases. Each number in the change columns is the median of 30 per-case changes from the old wheel to the candidate in the same run. Negative changes are faster.
+These timings use the CPython 3.12 **cp311-abi3** wheel components on Windows x64. The comparison is against the published 0.1.2 ctypes wheel. Both call the same Blood source. The optional extension transports buffers, shapes and results. The original ctypes route remains available for compatibility and other layouts. The timing claims here do not extend to the py3-none compatibility wheel, the C SDK, WebAssembly, padded frames or tiles.
+
+The two full runs use the same six workflows as the [previous release](https://github.com/Bloodstride-Labs/framegate/tree/v0.1.2/bench) plus its released Windows wheel as a paired control. The other two runs isolate the two releases. Each number in the change columns is the median of 30 per-case changes from the old wheel to the candidate in the same run. Negative changes are faster.
 
 | Run and raw data | Timed samples per method per case | Lower median | Median change | p95 change | Flags |
 |---|---:|---:|---:|---:|---:|
-| [Full comparison](results.json) | 30 | 29/30 | -9.85% | -4.31% | 6 |
-| [Reverse starting order](repeat.json) | 30 | 27/30 | -9.51% | -10.58% | 3 |
-| [Paired confirmation](confirmation.json) | 180 | 29/30 | -8.12% | -9.57% | 0 |
-| [Extended pairs](extended.json) | 1,200 | 30/30 | -7.70% | -8.54% | 0 |
+| [Full comparison](results.json) | 30 | 25/30 | -12.76% | -14.04% | 4 |
+| [Reverse starting order](repeat.json) | 30 | 30/30 | -8.42% | -6.42% | 6 |
+| [Paired confirmation](confirmation.json) | 180 | 27/30 | -6.73% | -8.15% | 1 |
+| [Extended pairs](extended.json) | 1,200 | 28/30 | -6.25% | -8.71% | 0 |
 
-The existing review thresholds flag a median increase over 15%, a p95 increase over 25%, or increased scratch requirements. We kept these unchanged. Two full runs tested all methods, followed by 180 and 1,200 matched pairs per workload to check the shorter-run fluctuations. In the full runs Framegate 0.1.2 recorded lower medians than Rust wide in **22 and 25** cases, compared with **15 and 17** for the 0.1.1 control. The original 0.1.1 measurements favored Framegate in 14 and 16 cases. Near ties can change with the run.
+The existing thresholds flag a median increase over 15%, a p95 increase over 25% or greater explicit scratch requirements. The 180-pair run flagged 720p BGR patch motion for a 31.3% p95 increase. In the 1,200-pair run its p95 fell 19.3%. That run had no flags. We retained all samples, including short-run outliers. Comparing the two short runs of the candidate directly [flagged six cases](CASES.md), illustrating why the old and new releases were measured together.
 
-No case exceeded a review threshold in either longer comparison. The most important slowdown to investigate was 4K BGR noise. The candidate median was 25.3% higher in the second full run and 5.1% higher at 180 pairs. At 1,200 pairs it was 2.9% lower, with a 6.0% higher p95. All raw measurements are retained. Comparing the two 30-sample candidate runs directly also flagged 4K BGR pan, noise and footage. [Detailed deltas](PAIRED.md) separate same-run release differences from [run-to-run variation](CASES.md).
+In the extended comparison, median latency improved on 28 of 30 workloads. The p95 fell in 27, stayed flat on still 720p BGR and rose on 4K grayscale HoneyBee (+3.7%) and still 4K BGR (+8.0%). Two median estimates rose, both in 4K BGR. Still frames increased 1.5% and pan increased 0.3%. Their [paired 95% intervals](intervals.json) were −4.0% to +8.2% and −3.1% to +4.0%. All five 4K BGR median intervals included zero. The other 25 median intervals were below zero. No p95 interval was wholly above zero. These exploratory intervals use 5,000 paired resamples of 100 blocks of 12 successive rounds with no multiple-comparison correction. They cannot rule out smaller regressions.
 
-In the extended comparison, all 30 medians fell. The median reduction across workloads was 7.70%. The median of the p95 reductions was 8.54%. Two p95 values rose, both at 4K BGR. Still frames were up 2.3% and noise was up 6.0%. Their [paired 95% bootstrap intervals](intervals.json) were −7.5% to +15.7% and −4.1% to +16.1%, respectively. Both include zero. All median intervals were below zero. These are exploratory per-case intervals with 5,000 resamples of 100 non-overlapping 12-pair blocks and no adjustment for multiple comparisons. The data cannot rule out smaller regressions, especially in tail latency or on other hardware.
+In the two shorter full comparisons the accelerated public API recorded lower medians than Rust wide in **27 and 28 of 30** cases. The v0.1.2 control had 21 lower medians in both. Only 1080p BGR still frames favored wide in both new runs. See the separate [1,200-round focused comparison](PROFILE.md) for the three targeted grayscale workloads. Those additional 10,800 timed calls are excluded from the four-run total above.
 
 ## HoneyBee in the primary run
 
-The table gives median milliseconds for each workflow. The p95 and throughput columns refer to 0.1.2. Every raw report includes individual nanoseconds, median and nearest-rank p95, frames/s, megapixels/s, reusable scratch bytes, shared process RSS and software versions. Frames/s is the reciprocal of median pair latency and excludes decoding and presentation.
+The table gives median milliseconds for each workflow. The p95 and throughput columns refer to 0.1.3. Every raw report includes individual nanoseconds, median and nearest-rank p95, frames/s, megapixels/s, reusable scratch bytes, shared process RSS and software versions. Frames/s is the reciprocal of median pair latency and excludes decoding and presentation.
 
-| Size | Input | 0.1.2 | p95 | Frames/s | 0.1.1 | OpenCV | NumPy | Rust imageproc | Rust wide |
+| Size | Input | 0.1.3 | p95 | Frames/s | 0.1.2 | OpenCV | NumPy | Rust imageproc | Rust wide |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 720p | Gray | 0.117 | 0.303 | 8580 | 0.146 | 0.606 | 2.693 | 0.474 | 0.113 |
-| 720p | BGR | 0.355 | 0.608 | 2819 | 0.421 | 2.192 | 8.913 | 2.479 | 0.382 |
-| 1080p | Gray | 0.256 | 0.445 | 3909 | 0.292 | 1.241 | 6.036 | 1.110 | 0.290 |
-| 1080p | BGR | 1.021 | 1.189 | 980 | 1.056 | 5.868 | 20.205 | 5.640 | 1.044 |
-| 4K | Gray | 1.096 | 4.748 | 913 | 1.169 | 5.307 | 24.157 | 4.948 | 1.242 |
-| 4K | BGR | 3.617 | 4.107 | 276 | 3.688 | 25.240 | 82.013 | 23.038 | 3.708 |
+| 720p | Gray | 0.121 | 0.483 | 8282 | 0.187 | 0.759 | 4.176 | 0.604 | 0.207 |
+| 720p | BGR | 0.484 | 1.327 | 2067 | 0.504 | 3.420 | 12.996 | 3.394 | 0.518 |
+| 1080p | Gray | 0.496 | 0.806 | 2015 | 0.497 | 1.860 | 10.198 | 1.729 | 0.495 |
+| 1080p | BGR | 1.172 | 1.755 | 854 | 1.218 | 8.227 | 25.312 | 6.956 | 1.212 |
+| 4K | Gray | 2.765 | 19.167 | 362 | 2.585 | 12.393 | 54.398 | 11.693 | 2.883 |
+| 4K | BGR | 3.643 | 9.224 | 274 | 4.269 | 36.332 | 116.079 | 29.142 | 6.751 |
 
 ## Method and limitations
 
@@ -55,7 +57,7 @@ New-Item -ItemType Directory -Force work
 curl.exe -fL https://ultravideo.fi/video/HoneyBee_3840x2160_120fps_420_8bit_HEVC_RAW.hevc -o work/bee.hevc
 $env:RUSTFLAGS="-C target-cpu=x86-64-v3"
 cargo build --release --locked --manifest-path bench/rust/Cargo.toml
-python -m pip install --no-deps --target work/old https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.1/framegate-0.1.1-py3-none-win_amd64.whl
+python -m pip install --no-deps --target work/old https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.2/framegate-0.1.2-py3-none-win_amd64.whl
 $settings = @("--cpu","Intel Core i5-13420H","--core","4","--previous","work/old/framegate")
 python -m bench.run @settings --out work/results.json
 python -m bench.run @settings --reverse --out work/repeat.json
@@ -64,7 +66,8 @@ python -m bench.run @settings --pairs-only --reverse --samples 1200 --out work/e
 python -m bench.gate work --strict --table work/PAIRED.md
 python -m bench.uncertainty --data work/extended.json --out work/intervals.json
 python -m bench.profile --core 4 --previous work/old/framegate --out work/profile.json
+python -m bench.focus --core 4 --out work/focus.json
 python -m bench.check work/repeat.json --baseline work/results.json --table work/CASES.md
 ```
 
-Use the correct CPU name and an available logical CPU. Supply only trusted, unpacked release packages to --previous. The harness imports that package and records the binary hashes. The [gate](gate.py) checks output stability, memory, matching hardware and version metadata, overall median improvement on every pass and the original thresholds on the extended run. It reports the shorter-run flags separately. Review the full distributions and intervals as well. The CI checks validate the stored data and table generation. They do not compare live timing on hosted runners.
+Build with --buffers and check that framegate.binding is abi3 before timing. The reports record the kernel and buffer extension hashes separately. Use the correct CPU name and an available logical CPU. Supply only trusted, unpacked release packages to --previous. The harness imports that package and records the binary hashes. The [gate](gate.py) checks output stability, memory, matching hardware and version metadata, overall median improvement on every pass and the original thresholds on the extended run. It reports the shorter-run flags separately. Review the full distributions and intervals as well. The CI checks validate the stored data and table generation. They do not compare live timing on hosted runners.
