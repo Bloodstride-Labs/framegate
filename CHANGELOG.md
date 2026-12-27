@@ -1,10 +1,16 @@
 # Release history
 
+## 0.1.4 · 2026-12-27
+
+The Blood SIMD path now checks groups of 64 BGR or RGB pixels before extracting masks. Python wheels isolate each release's native library so two accelerated versions can be compared in one process. API, SDK filenames, output records and change semantics are unchanged.
+
+[Issue #9](https://github.com/Bloodstride-Labs/framegate/issues/9) · [PR #10](https://github.com/Bloodstride-Labs/framegate/pull/10) · [Profile](bench/PROFILE.md) · [Paired timings](bench/PAIRED.md)
+
 ## 0.1.3 · 2026-12-27
 
 The optional cp311-abi3 wheel reduces Python call overhead for packed full frames. Pixel processing stays in the unchanged Blood kernel. The py3-none compatibility wheels, ctypes fallback, C ABI, WebAssembly module and existing compare and stream interfaces are preserved. Use `framegate.binding` to check the transport.
 
-[Issue #7](https://github.com/Bloodstride-Labs/framegate/issues/7) · [PR #8](https://github.com/Bloodstride-Labs/framegate/pull/8) · [Profile](bench/PROFILE.md) · [Paired timings](bench/PAIRED.md)
+[Issue #7](https://github.com/Bloodstride-Labs/framegate/issues/7) · [PR #8](https://github.com/Bloodstride-Labs/framegate/pull/8) · [Profile](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.3/bench/PROFILE.md) · [Paired timings](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.3/bench/PAIRED.md)
 
 ## 0.1.2 · 2026-12-27
 

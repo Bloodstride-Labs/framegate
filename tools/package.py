@@ -24,14 +24,16 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--buffers", action="store_true", help="also package the stable ABI wheels")
 args = parser.parse_args()
 ext = ".dll" if sys.platform == "win32" else ".so"
+stem = "framegate/_framegate_" + version.replace(".", "_") + "_"
 files = ["framegate/_" + cpu + ext for cpu in ("baseline", "v3")]
+libraries = [stem + cpu + ext for cpu in ("baseline", "v3")]
 info = f"framegate-{version}.dist-info/"
 
 
 def pack(python_tag, minimum, extra):
     tag = python_tag + "-" + plat
     with WheelFile(str(dist / f"framegate-{version}-{tag}.whl"), "w") as wheel:
-        for path in ["framegate/__init__.py", *files, *extra]:
+        for path in ["framegate/__init__.py", *libraries, *extra]:
             wheel.write(str(root / path), path)
         wheel.write(str(root / "LICENSE"), info + "LICENSE")
         wheel.writestr(info + "METADATA", f"""Metadata-Version: 2.1

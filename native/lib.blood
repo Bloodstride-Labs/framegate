@@ -4,10 +4,19 @@ priv const LIMIT: u64 = 2147483647
 
 // Unsigned saturated differences avoid signed-byte overflow at 128 and 255.
 @inline(always)
-priv fn lanes(a: [u8], b: [u8], offset: u64, t: u8) -> u64 {
+priv fn differences(a: [u8], b: [u8], offset: u64) -> simd<u8, 32> {
     let p = std.simd.u8x32.load_slice(a, offset)
     let q = std.simd.u8x32.load_slice(b, offset)
-    let d = std.simd.u8x32.sat_sub(p, q) | std.simd.u8x32.sat_sub(q, p)
+    std.simd.u8x32.sat_sub(p, q) | std.simd.u8x32.sat_sub(q, p)
+}
+
+@inline(always)
+priv fn lanes(a: [u8], b: [u8], offset: u64, t: u8) -> u64 {
+    mask(differences(a, b, offset), t)
+}
+
+@inline(always)
+priv fn mask(d: simd<u8, 32>, t: u8) -> u64 {
     // Shift the strict cutoff to bit 7. Exactly one bias is nonzero
     // unless t is 127. Unsigned saturation keeps both extremes correct.
     let plus = std.simd.u8x32.splat(127 - std.num.min(t, 127))
@@ -97,13 +106,25 @@ priv fn span(a: [u8], b: [u8], c: u64,
             let start = k * 192
             let aa = a[start..start + 192]
             let bb = b[start..start + 192]
-            let l = lanes(aa, bb, 0, t)
-            let m = lanes(aa, bb, 32, t)
-            let r = lanes(aa, bb, 64, t)
-            let f = lanes(aa, bb, 96, t)
-            let g = lanes(aa, bb, 128, t)
-            let h = lanes(aa, bb, 160, t)
-            if (l | m | r | f | g | h) != 0 {
+            let d0 = differences(aa, bb, 0)
+            let d1 = differences(aa, bb, 32)
+            let d2 = differences(aa, bb, 64)
+            let d3 = differences(aa, bb, 96)
+            let d4 = differences(aa, bb, 128)
+            let d5 = differences(aa, bb, 160)
+            // A lane-wise maximum is enough to rule out the whole block.
+            // Retain all six vectors for exact counts and bounds on a hit.
+            let peak01 = std.simd.u8x32.max(d0, d1)
+            let peak23 = std.simd.u8x32.max(d2, d3)
+            let peak45 = std.simd.u8x32.max(d4, d5)
+            let peak = std.simd.u8x32.max(std.simd.u8x32.max(peak01, peak23), peak45)
+            if std.simd.boolx32.any(peak > std.simd.u8x32.splat(t)) {
+                let l = mask(d0, t)
+                let m = mask(d1, t)
+                let r = mask(d2, t)
+                let f = mask(d3, t)
+                let g = mask(d4, t)
+                let h = mask(d5, t)
                 let u = l | (m << 32)
                 let v = (m >> 16) | (r << 16)
                 let p = f | (g << 32)

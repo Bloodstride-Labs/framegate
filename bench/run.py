@@ -131,11 +131,23 @@ def version(cmd):
 
 def load_previous(package):
     """Explicit path to the trusted, unpacked release wheel's framegate directory."""
-    spec = importlib.util.spec_from_file_location("previous_framegate", package / "__init__.py")
+    name = "previous_framegate"
+    if name in sys.modules:
+        raise RuntimeError("Use a fresh process for each comparison")
+    spec = importlib.util.spec_from_file_location(name, package.resolve() / "__init__.py")
     previous = importlib.util.module_from_spec(spec)
+    # Relative imports inside the old package must find its own extension.
+    sys.modules[name] = previous
     spec.loader.exec_module(previous)
     if previous.backend != fg.backend or previous.__version__ == fg.__version__:
         raise ValueError("Need a different version with the same backend")
+    if previous.binding != fg.binding or fg.binding != "abi3":
+        raise ValueError("Both release controls must use the accelerated wheels")
+    for module in (fg, previous):
+        if module._buffer.address() != ct.cast(module._call, ct.c_void_p).value:
+            raise ValueError("The buffer adapter is using the wrong Blood library")
+    if previous._buffer.address() == fg._buffer.address():
+        raise ValueError("Both adapters resolved to one kernel")
     return previous
 
 
@@ -188,7 +200,9 @@ def main():
     report.update(core=args.core, reverse=args.reverse, pairs_only=args.pairs_only,
                   binary_sha256=digest(fg), warmups=3, shuffle_seed=31415)
     if previous:
-        report.update(previous_version=previous.__version__, previous_sha256=digest(previous))
+        report.update(previous_version=previous.__version__, previous_sha256=digest(previous),
+                      previous_buffer_sha256=hashlib.sha256(
+                          Path(previous._buffer.__file__).read_bytes()).hexdigest())
     for w, h in [(1280, 720), (1920, 1080), (3840, 2160)]:
         for c in (1, 3):
             methods, buf = adapters(w, h, c, rust)

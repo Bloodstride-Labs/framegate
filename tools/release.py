@@ -10,13 +10,14 @@ dist = root / "dist"
 version = json.loads((root / "site/package.json").read_text())["version"]
 prefix = f"framegate-{version}"
 files = []
+stem = "_framegate_" + version.replace(".", "_")
 for platform, ext in (("win_amd64", ".dll"), ("linux_x86_64", ".so")):
     wheel = dist / f"{prefix}-py3-none-{platform}.whl"
     sdk = dist / f"{prefix}-sdk-{platform}.zip"
     with zipfile.ZipFile(wheel) as wh, zipfile.ZipFile(sdk) as kit:
         assert wh.testzip() is None and kit.testzip() is None
         for name in ("_baseline", "_v3"):
-            assert wh.read("framegate/" + name + ext) == kit.read(name + ext)
+            assert wh.read("framegate/" + stem + name + ext) == kit.read(name + ext)
         for file, member, archive in (("framegate/__init__.py", "framegate/__init__.py", wh),
                                       ("framegate.h", "framegate.h", kit), ("LICENSE", "LICENSE", kit)):
             assert (root / file).read_bytes() == archive.read(member)
@@ -24,7 +25,7 @@ for platform, ext in (("win_amd64", ".dll"), ("linux_x86_64", ".so")):
     suffix = ".pyd" if platform == "win_amd64" else ".abi3.so"
     with zipfile.ZipFile(accelerated) as fast, zipfile.ZipFile(wheel) as portable:
         assert fast.testzip() is None
-        for file in ("__init__.py", "_baseline" + ext, "_v3" + ext):
+        for file in ("__init__.py", stem + "_baseline" + ext, stem + "_v3" + ext):
             assert fast.read("framegate/" + file) == portable.read("framegate/" + file)
         for cpu in ("baseline", "v3"):
             name = "framegate/_buffer_" + cpu + suffix

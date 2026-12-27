@@ -3,10 +3,10 @@ import {animate, sculpture, reduced} from './scene.mjs'
 const $ = id => document.getElementById(id)
 animate($('stack'))
 
-const release = 'https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.3/'
+const release = 'https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.4/'
 function install() {
   const platform=$('platform').value
-  const name=platform==='js' ? 'bloodstride-labs-framegate-0.1.3.tgz' : 'framegate-0.1.3-'+platform+'.whl'
+  const name=platform==='js' ? 'bloodstride-labs-framegate-0.1.4.tgz' : 'framegate-0.1.4-'+platform+'.whl'
   $('command').textContent=(platform==='js' ? 'npm install ' : 'python -m pip install ')+release+name
 }
 install()
@@ -22,12 +22,19 @@ $('copy').onclick=async()=>{
 async function benchmarks() {
   const rows=await (await fetch('./cases.json')).json()
   function render() {
-    const focus=$('trial').value==='focus'
-    for (const id of ['resolution','channels']) $(id).disabled=focus
+    const trial=$('trial').value
+    const focus=trial==='focus'
+    const still=trial==='still'
+    for (const id of ['resolution','channels']) $(id).disabled=focus || still
+    $('scene').disabled=still
     for (const option of $('scene').options) {
       option.disabled=focus && !rows.some(r=>r.focus && r.scene===option.value)
     }
-    if (focus) {
+    if (still) {
+      $('resolution').value='1080'
+      $('channels').value='3'
+      $('scene').value='still'
+    } else if (focus) {
       $('resolution').value='720'
       $('channels').value='1'
       if ($('scene').selectedOptions[0]?.disabled) $('scene').value='HoneyBee'
@@ -40,8 +47,8 @@ async function benchmarks() {
       const tr=$('data').insertRow()
       if(name==='Framegate' || name==='abi3')tr.classList.add('accent')
       const label={
-        Framegate:'Framegate 0.1.3', Previous:'Framegate 0.1.2',
-        abi3:'0.1.3 · abi3', ctypes:'0.1.3 · ctypes', wide:'Rust · wide',
+        Framegate:'Framegate 0.1.4', Previous:'Framegate 0.1.3',
+        abi3:'0.1.4 · abi3', ctypes:'0.1.4 · ctypes', wide:'Rust · wide',
         imageproc:'Rust · imageproc', Scalar:'Framegate · scalar'
       }[name] || name
       for (const value of [label,m.median_ms.toFixed(focus?4:3),m.p95_ms.toFixed(focus?4:3),m.fps.toFixed(1),(m.scratch_bytes/1048576).toFixed(2)]) {

@@ -67,3 +67,16 @@ for (const c of [1, 3]) {
   run.close()
 }
 console.log('Grouped gray and RGB cases passed')
+
+const quiet = open(1920, 1080, {channels: 3})
+const left = new Uint8Array(1920*1080*3), right = left.slice()
+assert.equal(quiet.compare(left, right, 12).count, 0)
+right.fill(12)
+assert.equal(quiet.compare(left, right, 12).count, 0)
+right[191] = 13
+right[right.length-1] = 13
+const edges = quiet.compare(left, right, 12)
+assert.equal(edges.count, 2)
+assert.deepEqual(edges.rect, [63, 0, 1857, 1080])
+quiet.close()
+console.log('1080p BGR quiet blocks and endpoints passed')
