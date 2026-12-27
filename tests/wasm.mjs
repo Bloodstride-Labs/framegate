@@ -80,3 +80,17 @@ assert.equal(edges.count, 2)
 assert.deepEqual(edges.rect, [63, 0, 1857, 1080])
 quiet.close()
 console.log('1080p BGR quiet blocks and endpoints passed')
+
+const dense = open(128, 13, {channels: 3, roi: [0,1,128,12], tile: [128,6]})
+const u = new Uint8Array(128*13*3), v = u.slice()
+v.fill(128,384,768)
+v.fill(128,384*7,384*8)
+v[384*3+95] = 128
+v[384*3+96] = 129
+v[384*9+1] = 129
+const d = dense.compare(u, v, 127)
+assert.equal(d.count, 259)
+assert.deepEqual(d.rect,[0,1,128,9])
+assert.deepEqual(Array.from(d.tiles,Number), [130,0,1,128,3,129,0,7,128,3])
+dense.close()
+console.log('Dense BGR row reduction and empty trailing rows passed')

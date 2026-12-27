@@ -262,3 +262,41 @@ def test_distinct_1080p_bgr_buffers_are_not_cached():
     b[1079, 1919, 2] -= 1
     assert fg.compare(a, b, 12, out=out).count == 0
     assert not out.any()
+
+
+@pytest.mark.parametrize("width", [63, 64, 65, 96, 128, 192, 257, 1920])
+@pytest.mark.parametrize("threshold", [0, 12, 127, 128, 255])
+def test_dense_rgb_reduction_and_bounds(width, threshold):
+    rng = np.random.default_rng(31415 + width)
+    a = np.zeros((19, width, 3), np.uint8)
+    b = a.copy()
+    b[2, :, :] = 255
+    b[3:8] = rng.integers(0, 256, (5, width, 3), np.uint8)
+    b[11, -1, 1] = 255
+    b[10, 0, 0] = 255
+    b[10:13, 1:-1, 2] = 255
+    b[15, width//2] = 255
+    roi = 0, 1, width, 17
+    buf = np.full(512, 999, np.uint64)
+    for reverse in [False, True]:
+        lhs, rhs = (b, a) if reverse else (a, b)
+        for tile in [None, (width, 9), (64, 7)]:
+            r = fg.compare(lhs, rhs, threshold, roi=roi, out=buf, tile=tile)
+            ref = fg.compare(lhs, rhs, threshold, roi=roi, tile=tile, scalar=True)
+            assert (r.count, *r.rect) == oracle(lhs, rhs, threshold, *roi)
+            assert (r.count, r.rect) == (ref.count, ref.rect)
+            if tile:
+                np.testing.assert_array_equal(r.tiles, ref.tiles)
+
+
+def test_dense_rgb_requires_actual_edges():
+    a = np.zeros((12, 192, 3), np.uint8)
+    b = np.zeros_like(a)
+    b[:8, 1:-1] = 255
+    assert fg.compare(a, b).rect == (1, 0, 190, 8)
+    b[8, 0, 2] = 1
+    assert fg.compare(a, b).rect == (0, 0, 191, 9)
+    b[9, -1, 0] = 1
+    assert fg.compare(a, b).rect == (0, 0, 192, 10)
+    b[10, 3, :] = 1
+    assert fg.compare(a, b) == (1523, (0, 0, 192, 11), None)

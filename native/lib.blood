@@ -41,8 +41,46 @@ priv fn differs(p: u8, q: u8, t: u8) -> bool {
 // Each 48-bit window contains 16 complete triplets. Some windows include
 // lookahead bits, which cannot contribute to bits 0, 3, ..., 45.
 @inline(always)
-priv fn rgb_count16(mask: u64) -> u64 {
-    ((mask | (mask >> 1) | (mask >> 2)) & 0x249249249249).popcount()
+priv fn rgb_bits16(bits: u64) -> u64 {
+    (bits | (bits >> 1) | (bits >> 2)) & 0x249249249249
+}
+
+// The two 16-pixel groups use disjoint positions 3k and 3k+1. A
+// single population count therefore counts each changed pixel once.
+@inline(always)
+priv fn rgb_count32(lo: u64, hi: u64) -> u64 {
+    (rgb_bits16(lo) | (rgb_bits16(hi) << 1)).popcount()
+}
+
+// For t <= 127, saturated addition of 127 - t puts d > t in bit 7.
+@inline(always)
+priv fn low_mask(a: [u8], b: [u8], offset: u64, t: u8) -> u64 {
+    let d = differences(a, b, offset)
+    let high = std.simd.u8x32.sat_add(d, std.simd.u8x32.splat(127 - t))
+    std.simd.boolx32.bitmask(high > 127).to_u64()
+}
+
+@inline(always)
+priv fn packed32(a: [u8], b: [u8], i: u64, t: u8) -> u64 {
+    let l = low_mask(a, b, i, t)
+    let m = low_mask(a, b, i + 32, t)
+    let r = low_mask(a, b, i + 64, t)
+    rgb_count32(l | (m << 32), (m >> 16) | (r << 16))
+}
+
+// Count a packed interval once both horizontal edges are already known.
+@inline(never)
+@overflow(wrap)
+priv fn packed_count(a: [u8], b: [u8], t: u8) -> u64 {
+    assert a.len == b.len && a.len % 192 == 0 && t <= 127
+    let count: u64 = 0
+    for k in 0..(a.len / 192) {
+        let i = k * 192
+        let aa = a[i..i + 192]
+        let bb = b[i..i + 192]
+        count += packed32(aa, bb, 0, t) + packed32(aa, bb, 96, t)
+    }
+    count
 }
 
 // Return count and exclusive x bounds, relative to this span.
@@ -149,7 +187,7 @@ priv fn span(a: [u8], b: [u8], c: u64,
                     final_start = start
                     final_mask = u
                 }
-                count += rgb_count16(u) + rgb_count16(v) + rgb_count16(p) + rgb_count16(q)
+                count += rgb_count32(u, v) + rgb_count32(p, q)
             }
             x += 64
         }
@@ -171,7 +209,7 @@ priv fn span(a: [u8], b: [u8], c: u64,
                 }
                 final_start = if v == 0 { start } else { start + 48 }
                 final_mask = if v == 0 { u } else { v }
-                count += rgb_count16(u) + rgb_count16(v)
+                count += rgb_count32(u, v)
             }
             x += 32
         }
@@ -258,7 +296,34 @@ pub fn compare(a: [u8], b: [u8], cfg: [u64], mut out: [u64]) -> bool {
                 let y1 = h
                 let x2: u64 = 0
                 let y2: u64 = 0
-                for row in y..std.num.min(y + th, y0 + rh) {
+                let stop = std.num.min(y + th, y0 + rh)
+                // Only whole packed rows may be joined. The input checks
+                // above imply x == 0 when length == w.
+                let packed = cfg[9] <= 127 && c == 3 && cfg[12] == 0 &&
+                    length == w && length % 64 == 0 && sa == w * 3 && sb == sa
+                for row in y..stop {
+                    // The change count is a work heuristic. Only the two
+                    // confirmed edges establish that x bounds cannot grow.
+                    if packed && count >= length && x1 == x && x2 == x + length && row + 1 < stop {
+                        // Count from the bottom until the last hit fixes y2.
+                        // The unvisited interior is then exactly [row, end).
+                        // Empty trailing rows and the last hit are never reread.
+                        let end = stop
+                        while end > row {
+                            end -= 1
+                            let begin = end * sa
+                            let hits = packed_count(a[begin..begin + sa], b[begin..begin + sa], cfg[9].to_u8())
+                            if hits != 0 {
+                                y2 = end + 1
+                                count += hits
+                                if end > row {
+                                    count += packed_count(a[row * sa..begin], b[row * sa..begin], cfg[9].to_u8())
+                                }
+                                break
+                            }
+                        }
+                        break
+                    }
                     let i = row * sa + x * c
                     let j = row * sb + x * c
                     let (hits, first, last) = span(a[i..i + length * c], b[j..j + length * c],

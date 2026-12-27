@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-__version__ = "0.1.4"
+__version__ = "0.1.5"
 __all__ = ["compare", "Stream", "Result", "backend", "binding"]
 _ext = {"win32": ".dll", "darwin": ".dylib"}.get(sys.platform, ".so")
 _dir = Path(__file__).parent
