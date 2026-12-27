@@ -53,3 +53,17 @@ for (const first of [0, 31, 32, 47, 48, 63, 64, 95]) {
 }
 rgb.close()
 console.log('Wasm sparse RGB endpoint checks passed')
+
+for (const c of [1, 3]) {
+  const a = new Uint8Array(357*c), b = a.slice()
+  const run = open(357, 1, {channels: c})
+  for (let i = 0; i < a.length; ++i) {
+    b[i] = 129
+    const r = run.compare(a, b, 128)
+    assert.equal(r.count, 1)
+    assert.deepEqual(r.rect, [Math.floor(i/c), 0, 1, 1])
+    b[i] = 128
+  }
+  run.close()
+}
+console.log('Grouped gray and RGB cases passed')

@@ -139,3 +139,29 @@ def test_sparse_rgb_endpoints():
             assert r.rect == (7+first//3, 2, 97+last//3-first//3, 1)
             assert tuple(r.tiles[0, 0]) == (2, *r.rect)
             assert not r.tiles[0, 1].any()
+
+
+@pytest.mark.parametrize("channels", [1, 3, 4])
+@pytest.mark.parametrize("readonly,pad", [(False, 0), (True, 0), (True, 11), (False, 5)])
+def test_grouped_rows_and_buffer_access(channels, readonly, pad):
+    rng = np.random.default_rng(channels * 215 + pad)
+    for width in (63, 64, 95, 96, 127, 128, 129, 160, 191, 192, 224, 255, 256, 357):
+        shape = (6, width+pad) + (() if channels == 1 else (channels,))
+        a = rng.integers(0, 256, shape, np.uint8)[:, :width]
+        # Complementing an arbitrary byte near 128 can change it by only
+        # one. Anchor the two endpoints so both must cross the threshold.
+        a[1, 1] = 0
+        a[3, width-2] = 255
+        b = np.array(a, copy=True)
+        b[1, 1] ^= 255
+        b[3, width-2] ^= 255
+        if readonly:
+            a.flags.writeable = False
+            b.flags.writeable = False
+        out = np.full(100, 2**63, np.uint64)
+        r = fg.compare(a, b, 128, tile=(128, 4), out=out)
+        assert (r.count, *r.rect) == oracle(a, b, 128, 0, 0, width, 6)
+        assert r.tiles[..., 0].sum() == r.count and out[-1] == 2**63
+        assert np.shares_memory(out, r.tiles)
+        assert fg.compare(a, a, out=out).rect == (0, 0, 0, 0)
+        assert r.rect == (1, 1, width-2, 3)

@@ -8,10 +8,11 @@ priv fn lanes(a: [u8], b: [u8], offset: u64, t: u8) -> u64 {
     let p = std.simd.u8x32.load_slice(a, offset)
     let q = std.simd.u8x32.load_slice(b, offset)
     let d = std.simd.u8x32.sat_sub(p, q) | std.simd.u8x32.sat_sub(q, p)
-    // max(d - t, 0) is nonzero exactly for a changed byte. Adding 127
-    // with saturation puts that predicate in bit 7 for the mask extraction.
-    let adjusted = std.simd.u8x32.sat_sub(d, std.simd.u8x32.splat(t))
-    let high = std.simd.u8x32.sat_add(adjusted, std.simd.u8x32.splat(127))
+    // Shift the strict cutoff to bit 7. Exactly one bias is nonzero
+    // unless t is 127. Unsigned saturation keeps both extremes correct.
+    let plus = std.simd.u8x32.splat(127 - std.num.min(t, 127))
+    let minus = std.simd.u8x32.splat(std.num.max(t, 127) - 127)
+    let high = std.simd.u8x32.sat_add(std.simd.u8x32.sat_sub(d, minus), plus)
     std.simd.boolx32.bitmask(high > 127).to_u64()
 }
 
@@ -26,6 +27,13 @@ priv fn wide_lanes(a: [u8], b: [u8], offset: u64, t: u8) -> u64 {
 @inline(always)
 priv fn differs(p: u8, q: u8, t: u8) -> bool {
     if p > q { p - q > t } else { q - p > t }
+}
+
+// Each 48-bit window contains 16 complete triplets. Some windows include
+// lookahead bits, which cannot contribute to bits 0, 3, ..., 45.
+@inline(always)
+priv fn rgb_count16(mask: u64) -> u64 {
+    ((mask | (mask >> 1) | (mask >> 2)) & 0x249249249249).popcount()
 }
 
 // Return count and exclusive x bounds, relative to this span.
@@ -45,25 +53,30 @@ priv fn span(a: [u8], b: [u8], c: u64,
     if vector && c == 1 {
         let final_start: u64 = 0
         let final_mask: u64 = 0
-        for k in 0..(a.len / 64) {
-            let start = 64 * k
-            let aa = a[start..start + 64]
-            let bb = b[start..start + 64]
-            let bits = if wide {
-                wide_lanes(aa, bb, 0, t)
-            } else {
+        // Test both masks together, then select the first and last
+        // occupied half. Up to three 32-byte groups can remain.
+        for k in 0..(a.len / 128) {
+            let start = k * 128
+            let aa = a[start..start + 128]
+            let bb = b[start..start + 128]
+            let lo = if wide { wide_lanes(aa, bb, 0, t) } else {
                 lanes(aa, bb, 0, t) | (lanes(aa, bb, 32, t) << 32)
             }
-            if bits != 0 {
-                if count == 0 { first = start + bits.trailing_zeros() }
-                final_start = start
-                final_mask = bits
-                count += bits.popcount()
+            let hi = if wide { wide_lanes(aa, bb, 64, t) } else {
+                lanes(aa, bb, 64, t) | (lanes(aa, bb, 96, t) << 32)
             }
-            x += 64
+            if (lo | hi) != 0 {
+                if count == 0 {
+                    first = start + (if lo == 0 { 64 + hi.trailing_zeros() } else { lo.trailing_zeros() })
+                }
+                final_start = if hi == 0 { start } else { start + 64 }
+                final_mask = if hi == 0 { lo } else { hi }
+                count += lo.popcount() + hi.popcount()
+            }
+            x += 128
         }
         if count != 0 { last = final_start + 64 - final_mask.leading_zeros() }
-        if x + 32 <= n {
+        while x + 32 <= n {
             let bits = lanes(a, b, x, t)
             count += bits.popcount()
             if bits != 0 {
@@ -76,8 +89,51 @@ priv fn span(a: [u8], b: [u8], c: u64,
     if vector && c == 3 {
         let final_start: u64 = 0
         let final_mask: u64 = 0
-        for k in 0..(a.len / 96) {
-            let start = k * 96
+        // Six vectors span 64 RGB pixels. Combine them before branching.
+        // The four windows start at bytes 0, 48, 96 and 144. The first
+        // and third extend 16 bytes into their successor. Earliest-first
+        // and latest-last selection preserve exact byte endpoints.
+        for k in 0..(a.len / 192) {
+            let start = k * 192
+            let aa = a[start..start + 192]
+            let bb = b[start..start + 192]
+            let l = lanes(aa, bb, 0, t)
+            let m = lanes(aa, bb, 32, t)
+            let r = lanes(aa, bb, 64, t)
+            let f = lanes(aa, bb, 96, t)
+            let g = lanes(aa, bb, 128, t)
+            let h = lanes(aa, bb, 160, t)
+            if (l | m | r | f | g | h) != 0 {
+                let u = l | (m << 32)
+                let v = (m >> 16) | (r << 16)
+                let p = f | (g << 32)
+                let q = (g >> 16) | (h << 16)
+                if count == 0 {
+                    let offset = if u != 0 { u.trailing_zeros() }
+                        else if v != 0 { 48 + v.trailing_zeros() }
+                        else if p != 0 { 96 + p.trailing_zeros() }
+                        else { 144 + q.trailing_zeros() }
+                    first = start + offset
+                }
+                if q != 0 {
+                    final_start = start + 144
+                    final_mask = q
+                } else if p != 0 {
+                    final_start = start + 96
+                    final_mask = p
+                } else if v != 0 {
+                    final_start = start + 48
+                    final_mask = v
+                } else {
+                    final_start = start
+                    final_mask = u
+                }
+                count += rgb_count16(u) + rgb_count16(v) + rgb_count16(p) + rgb_count16(q)
+            }
+            x += 64
+        }
+        if x + 32 <= n {
+            let start = x * 3
             let aa = a[start..start + 96]
             let bb = b[start..start + 96]
             let l = lanes(aa, bb, 0, t)
@@ -94,11 +150,7 @@ priv fn span(a: [u8], b: [u8], c: u64,
                 }
                 final_start = if v == 0 { start } else { start + 48 }
                 final_mask = if v == 0 { u } else { v }
-                // Count only bits 0,3,...,45 per half. No triple crosses
-                // the split at byte 48, and the overlap is never counted.
-                let lo = (u | (u >> 1) | (u >> 2)) & 0x249249249249
-                let hi = (v | (v >> 1) | (v >> 2)) & 0x249249249249
-                count += lo.popcount() + hi.popcount()
+                count += rgb_count16(u) + rgb_count16(v)
             }
             x += 32
         }

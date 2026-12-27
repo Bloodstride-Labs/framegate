@@ -1,8 +1,14 @@
 # Release history
 
+## 0.1.2 · 2026-12-27
+
+The Blood kernel processes larger groups of grayscale and RGB pixels. The NumPy adapter marshals layout and result records in bulk and uses a borrowed buffer for writable, contiguous arrays. No public API or C ABI changes. Replace the wheel, SDK or WebAssembly package as a unit.
+
+[Issue #3](https://github.com/Bloodstride-Labs/framegate/issues/3) · [Pull request #4](https://github.com/Bloodstride-Labs/framegate/pull/4) · [Profile](bench/PROFILE.md) · [Paired timings](bench/PAIRED.md)
+
 ## 0.1.1 · 2026-12-27
 
-The Blood SIMD kernel now processes checked row blocks, skips empty RGB groups and defers endpoint conversion. The public API, C ABI, threshold semantics, scalar fallback and output storage requirements are unchanged. Reinstall the wheel or replace the SDK or WebAssembly package as a unit. See the [profile](bench/PROFILE.md) and [paired comparison](bench/PAIRED.md). All 30 extended medians improved. Three p95s rose within the review thresholds.
+The Blood SIMD kernel now processes checked row blocks, skips empty RGB groups and defers endpoint conversion. The public API, C ABI, threshold semantics, scalar fallback and output storage requirements are unchanged. Reinstall the wheel or replace the SDK or WebAssembly package as a unit. See the [profile](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.1/bench/PROFILE.md) and [paired comparison](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.1/bench/PAIRED.md). All 30 extended medians improved. Three p95s rose within the review thresholds.
 
 ## 0.1.0 · 2026-12-27
 

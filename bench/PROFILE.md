@@ -1,50 +1,42 @@
-# Where the time went
+# Why Rust wide still led on some frames
 
-The [original v0.1.0 run](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.0/bench/results.json) favored Rust wide in 28 of 30 cases. That result compared the full NumPy adapter to a narrow Rust timing shim. No trace of the historical process was captured. To separate likely causes we reran its Windows binary, profiled matched calls and inspected the generated instructions.
+[Issue #3](https://github.com/Bloodstride-Labs/framegate/issues/3) · [All call timings](CALLS.md) · [Release comparison](PAIRED.md) · [Before tuning](before.json) · [Matched profile](profile.json)
 
-## Fixed work versus work per pixel
+## Which workloads mattered?
 
-The public adapter validates shape, strides, ROI, threshold, tile layout and output ownership, marshals the configuration and returns a Result. Rust's shim assumes packed inputs with width divisible by 32. On a 64×4 still grayscale pair the old public call took 17.8 µs versus 3.2 µs with pointers and configuration already bound. Rust's pre-bound call took 2.9 µs. The new public call also took 17.8 µs. Tiny workloads still pay for the same validation.
+In the [v0.1.1 primary measurements](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.1/bench/results.json) and [repeat](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.1/bench/repeat.json), Rust wide had lower medians in 16 and 14 cases. Nine were common to both. We profiled all 21 that favored wide at least once, keeping the other nine as controls.
 
-With pointers bound, the original code remained slower on most 1080p scenes. Each number below is the median of 60 timings in **microseconds**, after six warmups. The same six calls were shuffled each round. The native columns include ctypes dispatch, return handling and reading the five output words. All compared equal to the OpenCV result, with buffers allocated before timing. This separate profile reuses one pair per scene, including only the first HoneyBee pair. See [raw samples](profile.json) and [the harness](profile.py).
+| Where wide led in the v0.1.1 data | Cases | Old API vs Rust shim, before tuning | Old native vs Rust native, before tuning | New API vs old API, matched profile | New native vs old native, matched profile |
+|---|---:|---:|---:|---:|---:|
+| Both runs | 9 | +4.04% | +0.45% | −5.83% | −3.50% |
+| One run | 12 | +7.35% | −0.87% | −7.83% | −3.88% |
+| Neither run | 9 | −15.51% | −23.97% | −7.83% | −7.32% |
 
-| 1080p scene | Old public | Old native | Blocks only | New native | Rust wide native | New public |
-|---|---:|---:|---:|---:|---:|---:|
-| Gray still | 237.8 | 201.7 | 175.6 | 172.2 | 173.4 | 209.3 |
-| Gray patch | 230.7 | 194.3 | 170.0 | 166.2 | 168.3 | 196.6 |
-| Gray pan | 264.2 | 224.6 | 178.4 | 170.4 | 260.9 | 206.7 |
-| Gray noise | 266.0 | 229.1 | 181.7 | 171.5 | 243.8 | 207.7 |
-| Gray HoneyBee | 223.4 | 195.4 | 168.3 | 166.1 | 167.5 | 194.8 |
-| BGR still | 956.5 | 888.8 | 695.0 | 668.5 | 701.3 | 754.4 |
-| BGR patch | 969.8 | 915.8 | 744.6 | 670.5 | 696.4 | 716.3 |
-| BGR pan | 1297.2 | 1224.3 | 967.0 | 826.0 | 1125.5 | 887.0 |
-| BGR noise | 1188.5 | 1118.6 | 886.0 | 763.1 | 1004.9 | 817.7 |
-| BGR HoneyBee | 1009.6 | 929.1 | 770.0 | 688.1 | 723.1 | 759.2 |
+Each percentage is the median across individual case changes, using the right-hand method as denominator. Negative means the left-hand call took less time. Pre-bound measurements include ctypes dispatch and reading five output words. They exclude array inspection, pointer lookup and configuration setup. The public API validates layout, ROI, output storage and aliasing. The Rust shim assumes packed benchmark inputs and a width divisible by 32.
+
+The nine repeatable wins were 720p grayscale still, patch and noise, 1080p BGR still and HoneyBee, 4K grayscale still, noise and HoneyBee, and 4K BGR HoneyBee. Across the wider set of 21, the original public API was 7.09% slower than the Rust shim at the median in a fresh profile. With arguments pre-bound, the old native call was 0.09% faster than the corresponding Rust call. This near tie and the changes in ranking show why improving both argument handling and native throughput matters. The profile cannot reconstruct the timing of an individual historical sample.
 
 ## What changed
 
-1. **Bounds checks and stack traffic.** The original span passed two whole frames and independent offsets to each vector load. In the Windows v3 DLL, the ordinary grayscale loop has eight conditional branches targeting bounds failures before the four loads per 64 pixels. The 32-pixel RGB loop has twelve before six loads. It also updates multiple offsets on the stack. Rust's chunks_exact loop uses fixed-size chunks and lacks those per-load branches. Moving the Blood span out of line and passing two checked, equally sized row slices, then taking complete fixed-size blocks, removes those inner failure branches. Input and output validation, checked slicing and scalar tails remain. With the old mask reduction this change alone lowered the median of the ten per-case native latency ratios by **19.6%** relative to the old native path.
-2. **Less work to find bounds.** The RGB loop now skips empty groups of 32 pixels. For hits it counts two disjoint 48-bit groups and retains the first changed byte and final occupied mask. Only the span endpoints need conversion to pixel coordinates. Gray saves the last occupied mask too. The full change lowered the median of those ten ratios by **25.0%** relative to the same baseline. The difference between the two variants is a combined effect, including code generation and layout.
-3. **Same vector arithmetic family.** Both Windows AVX2 kernels use paired unsigned saturated subtractions, OR, unsigned min, compare and movemask. Clang folds the new 32-byte threshold expression into the compare pattern. The evidence points to loop overhead and endpoint reduction. It gives no basis for a claim about language speed in general.
+- **Argument and result handling.** Pack thirteen native-order words at once, copy into aligned storage, borrow a writable contiguous buffer when possible and unpack the five output words together. The adapter retains the NumPy pointer path for read-only, empty and strided inputs. Validation still runs on each call. On the 64×4 grayscale control the old and new public medians were 17.7 and 11.3 µs. The pre-bound calls took 3.1 and 3.2 µs. The Rust shim took 6.6 µs.
+- **Thresholding.** The 32-lane path moves the unsigned cutoff to 127 with two saturating biases. Only one can be nonzero. The high bit is set exactly when the absolute difference exceeds the original threshold. In the Windows v3 disassembly this gives saturated byte subtraction and addition followed by movemask. The old sequence used min, equality, movemask and a scalar inversion.
+- **Fewer block decisions.** The main grayscale loop handles 128 pixels using two 64-bit masks. The RGB loop groups six 32-byte vectors into four 16-pixel windows and tests the block for changes once. Each window counts only its 48 payload bits. Earliest-first and latest-last selection preserve exact bounds even where the windows overlap. Smaller vector groups and scalar tails handle leftovers. The kernel still makes one pass without a scratch image.
+- **Alternatives tested.** An extra equality check helped some still frames but slowed mixed scenes. Larger RGB groups avoided the extra check. The final result measures the combined changes. No hardware performance counters were collected.
 
-The first two items describe assembly inspection and timing experiments. No hardware cache-miss, cycle or branch-misprediction counters were collected. Cache state, OS scheduling and CPU load can dominate small margins. Compare the [full API runs](README.md) when selecting an implementation.
+## Which cases remain?
 
-## Reproduce the profile
+The new public API had a lower median than the Rust shim in 22 of 30 cases in the first full run and 25 in the second. Only 720p grayscale still, patch and HoneyBee favored wide in both. In the separate matched profile these three new pre-bound calls took 74.0, 72.8 and 75.3 µs compared with 75.1, 73.6 and 76.3 µs for Rust. The new public calls still took 88.8, 88.8 and 94.0 µs versus 81.5, 80.7 and 86.5 µs through the Rust shim. These are small native differences on one active laptop. The result depends on which interface the caller uses.
 
-Use the [benchmark build](README.md) and unpack the old wheel into work/old. The intermediate build uses the v0.1.0 source and [a zero-context patch](blocks.patch) to isolate checked blocks and the span boundary while leaving the arithmetic and reductions intact. PowerShell from a checkout with the release tag and the build tools on PATH:
+## Reproduction
+
+Use the [benchmark setup](README.md) and [profile harness](profile.py). The pre-change capture has four shuffled methods (old API, old native, Rust native and Rust shim). The matched capture adds both new methods and reruns all six. The two captures use 60 rounds per case after six warmups, CPU 4, threshold 12, seed 967 and reusable buffers. Footage rotates over all three pairs. Each timed call is checked against OpenCV outside the timer. The 64×4 controls use a resized still frame. These profiling rounds are separate from the four release runs.
 
 ```powershell
-git archive -o work/old-src.zip v0.1.0 native
-Expand-Archive work/old-src.zip work/old-src
-git apply --unidiff-zero --directory=work/old-src/native bench/blocks.patch
-Push-Location work/old-src/native
-$env:BLOOD_CPU="x86-64-v3"
-blood build framegate --emit cdylib --opt 3 -o ../../blocks.dll
-Pop-Location
-python -m bench.profile --core 4 --previous work/old/framegate --blocks work/blocks.dll
+python -m bench.profile --baseline-only --core 4 --previous work/old/framegate --out work/before.json
+python -m bench.profile --core 4 --previous work/old/framegate --out work/profile.json
 llvm-objdump -d --no-show-raw-insn work/old/framegate/_v3.dll
 llvm-objdump -d --no-show-raw-insn framegate/_v3.dll
 llvm-objdump -d --no-show-raw-insn bench/rust/target/release/framegate_comparators.dll
 ```
 
-Locate the two- and three-mask loops via vpmovmskb. In the released v0.1.0 Windows DLL the gray check sequence starts at RVA 0x44e8 and the BGR sequence at 0x48a6. Addresses vary by toolchain. Use the actual Cargo target directory if overridden.
+Use the actual Cargo target directory if overridden. Inspect the instructions around vpmovmskb in each native image. The [0.1.1 profile](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.1/bench/PROFILE.md) documents the earlier checked-block experiment.
