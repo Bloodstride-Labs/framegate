@@ -61,23 +61,29 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--core", type=int, required=True)
     parser.add_argument("--previous", type=Path, required=True)
+    parser.add_argument("--gray720", action="store_true", help="only 720p gray and its control")
+    parser.add_argument("--samples", type=int, default=60)
     parser.add_argument("--baseline-only", action="store_true",
                         help="repeat the four-method pre-change profile")
     parser.add_argument("--video", type=Path, default=Path("work/bee.hevc"))
     parser.add_argument("--out", type=Path, default=Path("work/profile.json"))
     args = parser.parse_args()
+    if args.samples < 1:
+        parser.error('positive sample count required')
     psutil.Process().cpu_affinity([args.core])
     cv.setNumThreads(1)
     previous = load_previous(args.previous)
     frames, rust = decode(args.video), load_rust()
     rng = random.Random(967)
     report = dict(core=args.core, binary_sha256=digest(fg), previous_sha256=digest(previous),
-                  samples=60, warmups=6, threshold=T, cases=[])
+                  samples=args.samples, warmups=6, threshold=T, cases=[])
     if args.baseline_only:
         report["binary_sha256"] = report.pop("previous_sha256")
         report.update(shuffle_seed=967, method_order=["api", "native", "wide", "shim"])
     for w, h in [(64, 4), (1280, 720), (1920, 1080), (3840, 2160)]:
         for c in (1, 3):
+            if args.gray720 and (c != 1 or h > 720):
+                continue
             methods, scratch = adapters(w, h, c, rust)
             for scene, pairs in inputs(w, h, c, frames):
                 if w == 64 and scene != "still":

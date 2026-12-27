@@ -1,10 +1,16 @@
 # Release history
 
+## 0.1.3 · 2026-12-27
+
+The optional cp311-abi3 wheel reduces Python call overhead for packed full frames. Pixel processing stays in the unchanged Blood kernel. The py3-none compatibility wheels, ctypes fallback, C ABI, WebAssembly module and existing compare and stream interfaces are preserved. Use `framegate.binding` to check the transport.
+
+[Issue #7](https://github.com/Bloodstride-Labs/framegate/issues/7) · [PR #8](https://github.com/Bloodstride-Labs/framegate/pull/8) · [Profile](bench/PROFILE.md) · [Paired timings](bench/PAIRED.md)
+
 ## 0.1.2 · 2026-12-27
 
 The Blood kernel processes larger groups of grayscale and RGB pixels. The NumPy adapter marshals layout and result records in bulk and uses a borrowed buffer for writable, contiguous arrays. No public API or C ABI changes. Replace the wheel, SDK or WebAssembly package as a unit.
 
-[Issue #3](https://github.com/Bloodstride-Labs/framegate/issues/3) · [Pull request #4](https://github.com/Bloodstride-Labs/framegate/pull/4) · [Profile](bench/PROFILE.md) · [Paired timings](bench/PAIRED.md)
+[Issue #3](https://github.com/Bloodstride-Labs/framegate/issues/3) · [Pull request #4](https://github.com/Bloodstride-Labs/framegate/pull/4) · [Profile](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.2/bench/PROFILE.md) · [Paired timings](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.2/bench/PAIRED.md)
 
 ## 0.1.1 · 2026-12-27
 

@@ -1,42 +1,43 @@
-# Why Rust wide still led on some frames
+# 720p grayscale call overhead
 
-[Issue #3](https://github.com/Bloodstride-Labs/framegate/issues/3) · [All call timings](CALLS.md) · [Release comparison](PAIRED.md) · [Before tuning](before.json) · [Matched profile](profile.json)
-
-## Which workloads mattered?
-
-In the [v0.1.1 primary measurements](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.1/bench/results.json) and [repeat](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.1/bench/repeat.json), Rust wide had lower medians in 16 and 14 cases. Nine were common to both. We profiled all 21 that favored wide at least once, keeping the other nine as controls.
-
-| Where wide led in the v0.1.1 data | Cases | Old API vs Rust shim, before tuning | Old native vs Rust native, before tuning | New API vs old API, matched profile | New native vs old native, matched profile |
-|---|---:|---:|---:|---:|---:|
-| Both runs | 9 | +4.04% | +0.45% | −5.83% | −3.50% |
-| One run | 12 | +7.35% | −0.87% | −7.83% | −3.88% |
-| Neither run | 9 | −15.51% | −23.97% | −7.83% | −7.32% |
-
-Each percentage is the median across individual case changes, using the right-hand method as denominator. Negative means the left-hand call took less time. Pre-bound measurements include ctypes dispatch and reading five output words. They exclude array inspection, pointer lookup and configuration setup. The public API validates layout, ROI, output storage and aliasing. The Rust shim assumes packed benchmark inputs and a width divisible by 32.
-
-The nine repeatable wins were 720p grayscale still, patch and noise, 1080p BGR still and HoneyBee, 4K grayscale still, noise and HoneyBee, and 4K BGR HoneyBee. Across the wider set of 21, the original public API was 7.09% slower than the Rust shim at the median in a fresh profile. With arguments pre-bound, the old native call was 0.09% faster than the corresponding Rust call. This near tie and the changes in ranking show why improving both argument handling and native throughput matters. The profile cannot reconstruct the timing of an individual historical sample.
+[Issue #7](https://github.com/Bloodstride-Labs/framegate/issues/7) · [Full call profiles](CALLS.md) · [Raw focused timings](focus.json) · [Release comparison](PAIRED.md)
 
 ## What changed
 
-- **Argument and result handling.** Pack thirteen native-order words at once, copy into aligned storage, borrow a writable contiguous buffer when possible and unpack the five output words together. The adapter retains the NumPy pointer path for read-only, empty and strided inputs. Validation still runs on each call. On the 64×4 grayscale control the old and new public medians were 17.7 and 11.3 µs. The pre-bound calls took 3.1 and 3.2 µs. The Rust shim took 6.6 µs.
-- **Thresholding.** The 32-lane path moves the unsigned cutoff to 127 with two saturating biases. Only one can be nonzero. The high bit is set exactly when the absolute difference exceeds the original threshold. In the Windows v3 disassembly this gives saturated byte subtraction and addition followed by movemask. The old sequence used min, equality, movemask and a scalar inversion.
-- **Fewer block decisions.** The main grayscale loop handles 128 pixels using two 64-bit masks. The RGB loop groups six 32-byte vectors into four 16-pixel windows and tests the block for changes once. Each window counts only its 48 payload bits. Earliest-first and latest-last selection preserve exact bounds even where the windows overlap. Smaller vector groups and scalar tails handle leftovers. The kernel still makes one pass without a scratch image.
-- **Alternatives tested.** An extra equality check helped some still frames but slowed mixed scenes. Larger RGB groups avoided the extra check. The final result measures the combined changes. No hardware performance counters were collected.
+The [v0.1.2 measurements](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.2/bench/PROFILE.md) favored the Rust wide wrapper in both full runs on three 1280×720 grayscale workloads. In a fresh [pre-change profile](before.json), pre-binding Framegate's arguments reduced its still-frame median from 82.3 to 67.0 µs. The pre-bound Rust call took 67.3 µs. Patch and HoneyBee showed similar patterns. Replacing the scan itself offered little room on those inputs. Experimental full-row and equality-check variants did not consistently improve all three workloads, so we left them out.
 
-## Which cases remain?
+The optional [CPython extension](../bindings/buffer.c) holds validated buffer views across the native call, builds the 13 layout words on the stack and returns the global record in one call. This avoids repeated Python-level shape checks, ctypes address creation and argument marshalling on eligible frames. Python still returns the same Result. It uses the [CPython stable buffer ABI](https://docs.python.org/3/c-api/buffer.html#c.Py_buffer) available from 3.11. The C adapter reads metadata and output words. The [Blood kernel](../native/lib.blood) does all pixel processing. Its source, exported header and browser module match v0.1.2. The locally rebuilt Windows v3 DLL has a different file hash but identical disassembled instructions using LLVM 20.1.8 with `-d --no-show-raw-insn`.
 
-The new public API had a lower median than the Rust shim in 22 of 30 cases in the first full run and 25 in the second. Only 720p grayscale still, patch and HoneyBee favored wide in both. In the separate matched profile these three new pre-bound calls took 74.0, 72.8 and 75.3 µs compared with 75.1, 73.6 and 76.3 µs for Rust. The new public calls still took 88.8, 88.8 and 94.0 µs versus 81.5, 80.7 and 86.5 µs through the Rust shim. These are small native differences on one active laptop. The result depends on which interface the caller uses.
+## Isolating the binding
 
-## Reproduction
+The [focused experiment](focus.py) uses two independent Python module objects and verifies that both resolve to the same loaded Blood entry point. One calls through the new adapter and the other through the existing ctypes path. The third workflow is the unchanged Rust benchmark shim. It assumes packed widths divisible by 32. All three workflows get the same input pair and their own reusable output. Each block of six rounds uses all six method orders, shuffled with seed 967. After six warmups per case, all 10,800 timed calls returned exactly the OpenCV count and coordinates. Timings include Python dispatch and result construction.
 
-Use the [benchmark setup](README.md) and [profile harness](profile.py). The pre-change capture has four shuffled methods (old API, old native, Rust native and Rust shim). The matched capture adds both new methods and reruns all six. The two captures use 60 rounds per case after six warmups, CPU 4, threshold 12, seed 967 and reusable buffers. Footage rotates over all three pairs. Each timed call is checked against OpenCV outside the timer. The 64×4 controls use a resized still frame. These profiling rounds are separate from the four release runs.
+| 720p grayscale | 0.1.3 abi3 | 0.1.3 ctypes | Rust wide | Median change vs ctypes | Median change vs wide |
+|---|---:|---:|---:|---:|---:|
+| Still | 73.4 / 89.9 | 88.35 / 114.0 | 80.9 / 100.1 | −16.9% | −9.3% |
+| Local patch | 75.1 / 90.1 | 89.3 / 112.7 | 82.0 / 98.1 | −15.9% | −8.4% |
+| HoneyBee | 79.3 / 105.3 | 95.2 / 128.0 | 87.8 / 117.1 | −16.7% | −9.7% |
+
+Times are median / p95 in microseconds over 1,200 rounds per case on one logical performance CPU of a Windows i5-13420H laptop. The paired block bootstrap intervals for the median changes versus Rust were −9.6% to −9.1%, −8.7% to −8.3% and −10.3% to −9.3%, respectively. See [the samples and interval endpoints](focus.json) and [method](README.md). Each interval is per case. This comparison is specific to the public Python calls and the Rust timing wrapper. It does not estimate a standalone language or kernel speed ratio.
+
+## Cross-checking the full workflows
+
+The first full run gave the following medians for abi3 / Rust wide in µs. The reverse run flips the order of Framegate and the released v0.1.2 wheel inside the same six-way shuffle. The longer release check compares against v0.1.2 only. Cache pressure differs substantially between the three experiments. Compare methods within the same run.
+
+| 720p grayscale | First run | Reverse run | 1,200-pair median change vs v0.1.2 | 1,200-pair p95 change vs v0.1.2 |
+|---|---:|---:|---:|---:|
+| Still | 120.0 / 150.6 | 110.4 / 138.4 | −16.1% | −18.3% |
+| Local patch | 109.45 / 127.85 | 114.5 / 137.55 | −14.5% | −15.0% |
+| HoneyBee | 120.75 / 207.1 | 96.55 / 139.45 | −14.4% | −20.3% |
+
+The separate [60-round profile](profile.json) times both public calls, the two pre-bound native calls, and the Rust wrapper and pre-bound entry point. The 64×4 grayscale control dropped from 11.1 to 2.8 µs through the public adapter. The pre-bound calls both took 3.0 µs. This control exposes fixed costs and includes ctypes dispatch for both pre-bound calls. It is not a pure kernel timer.
+
+## Reproduce
+
+Use the [benchmark build and footage instructions](README.md). Select an available logical CPU on the test machine. Check `framegate.binding` is `abi3`. The focus test requires the extension. The pre-change capture uses the same four calls as the baseline-only mode, on the 64×4 grayscale control and five grayscale 720p cases, with 180 rounds after six warmups.
 
 ```powershell
-python -m bench.profile --baseline-only --core 4 --previous work/old/framegate --out work/before.json
+python -m bench.profile --core 4 --previous work/old/framegate --baseline-only --samples 180 --gray720 --out work/before.json
 python -m bench.profile --core 4 --previous work/old/framegate --out work/profile.json
-llvm-objdump -d --no-show-raw-insn work/old/framegate/_v3.dll
-llvm-objdump -d --no-show-raw-insn framegate/_v3.dll
-llvm-objdump -d --no-show-raw-insn bench/rust/target/release/framegate_comparators.dll
+python -m bench.focus --core 4 --out work/focus.json
 ```
-
-Use the actual Cargo target directory if overridden. Inspect the instructions around vpmovmskb in each native image. The [0.1.1 profile](https://github.com/Bloodstride-Labs/framegate/blob/v0.1.1/bench/PROFILE.md) documents the earlier checked-block experiment.

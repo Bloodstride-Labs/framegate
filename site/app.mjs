@@ -3,11 +3,11 @@ import {animate, sculpture, reduced} from './scene.mjs'
 const $ = id => document.getElementById(id)
 animate($('stack'))
 
-const release = 'https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.2/'
+const release = 'https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.3/'
 function install() {
-  const i=$('platform').selectedIndex
-  $('command').textContent = i === 2 ? 'npm install '+release+'bloodstride-labs-framegate-0.1.2.tgz'
-    : 'python -m pip install '+release+'framegate-0.1.2-py3-none-'+(i ? 'linux_x86_64' : 'win_amd64')+'.whl'
+  const platform=$('platform').value
+  const name=platform==='js' ? 'bloodstride-labs-framegate-0.1.3.tgz' : 'framegate-0.1.3-'+platform+'.whl'
+  $('command').textContent=(platform==='js' ? 'npm install ' : 'python -m pip install ')+release+name
 }
 install()
 $('platform').onchange=install
@@ -22,15 +22,29 @@ $('copy').onclick=async()=>{
 async function benchmarks() {
   const rows=await (await fetch('./cases.json')).json()
   function render() {
+    const focus=$('trial').value==='focus'
+    for (const id of ['resolution','channels']) $(id).disabled=focus
+    for (const option of $('scene').options) {
+      option.disabled=focus && !rows.some(r=>r.focus && r.scene===option.value)
+    }
+    if (focus) {
+      $('resolution').value='720'
+      $('channels').value='1'
+      if ($('scene').selectedOptions[0]?.disabled) $('scene').value='HoneyBee'
+    }
     const row=rows.find(r=>r.h===+$('resolution').value && r.channels===+$('channels').value && r.scene===$('scene').value)
     const list=Object.entries(row[$('trial').value]).sort((a,b)=>a[1].median_ms-b[1].median_ms)
     const longest=list.at(-1)[1].median_ms
     $('data').replaceChildren()
     for(const [name,m] of list) {
       const tr=$('data').insertRow()
-      if(name==='Framegate')tr.classList.add('accent')
-      const label={Framegate:'Framegate 0.1.2',Previous:'Framegate 0.1.1',wide:'Rust · wide',imageproc:'Rust · imageproc',Scalar:'Framegate · scalar'}[name] || name
-      for (const value of [label,m.median_ms.toFixed(3),m.p95_ms.toFixed(3),m.fps.toFixed(1),(m.scratch_bytes/1048576).toFixed(2)]) {
+      if(name==='Framegate' || name==='abi3')tr.classList.add('accent')
+      const label={
+        Framegate:'Framegate 0.1.3', Previous:'Framegate 0.1.2',
+        abi3:'0.1.3 · abi3', ctypes:'0.1.3 · ctypes', wide:'Rust · wide',
+        imageproc:'Rust · imageproc', Scalar:'Framegate · scalar'
+      }[name] || name
+      for (const value of [label,m.median_ms.toFixed(focus?4:3),m.p95_ms.toFixed(focus?4:3),m.fps.toFixed(1),(m.scratch_bytes/1048576).toFixed(2)]) {
         tr.insertCell().textContent=value
       }
       tr.style.setProperty('--value',100*m.median_ms/longest+'%')

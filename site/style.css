@@ -85,6 +85,7 @@ footer{padding-block:40px;color:#b6b2b6}
  .strip{font-size:10px;letter-spacing:.6px}.hero{min-height:435px}.brand{font-size:20px}
 }
 @media(max-width:720px){
+ .install{flex-wrap:wrap}.install select{max-width:100%}
  .links{display:none}nav{height:68px}.hero{display:block}.lead{width:100%;padding:55px 0 0}
  h1{font-size:16vw;margin:19px 0}.lead p{max-width:100%;font-size:17px}
  figure{position:relative;inset:auto;height:83vw;width:110%;margin:0 -5%}
