@@ -1,40 +1,46 @@
-# Framegate 0.1.4 measurements
+# Framegate 0.1.5 measurements
 
-[Profile](PROFILE.md) · [Matched call timings](CALLS.md) · [All workflows](CASES.md) · [Release comparison](PAIRED.md) · [v0.1.3 archive](https://github.com/Bloodstride-Labs/framegate/tree/v0.1.3/bench)
+[Profile](PROFILE.md) · [Matched call timings](CALLS.md) · [All workflows](CASES.md) · [Release comparison](PAIRED.md) · [v0.1.4 archive](https://github.com/Bloodstride-Labs/framegate/tree/v0.1.4/bench)
 
-All **95,400 timed calls** in the four runs matched the OpenCV pixel count and bounding rectangle on the same input pair. Each workload also matched the outputs saved with v0.1.3. Warmups and separate profiling calls are excluded from this total.
+All **95,400 timed calls** in the four runs matched the OpenCV pixel count and bounding rectangle on the same input pair. Each workload also matched the outputs saved with v0.1.4. Warmups and separate profiling calls are excluded from this total.
 
 ## Release comparison
 
-These measurements compare the accelerated Windows cp311-abi3 builds of 0.1.3 and 0.1.4. Both selected v3 and ran on the same logical CPU. The loader checks that each adapter calls its own Blood entry point, that the two addresses differ, and that both are using the accelerated transport. The JSON records the hashes of each adapter and kernel. The [1080p still-frame study](PROFILE.md) adds balanced calls on independent allocations and five different alignment combinations.
+These measurements compare the accelerated Windows cp311-abi3 builds of 0.1.4 and 0.1.5. Both selected v3 and ran on the same logical CPU. The loader checks that each adapter calls its own Blood entry point, that the two addresses differ, and that both are using the accelerated transport. The JSON records the hashes of each adapter and kernel. The [1080p BGR motion study](PROFILE.md) adds two order-balanced comparisons for pan and noise.
 
-The two full runs use the same six workflows as the [previous release](https://github.com/Bloodstride-Labs/framegate/tree/v0.1.3/bench) plus its released Windows wheel as a paired control. The other two runs isolate the two releases. Each number in the change columns is the median of 30 per-case changes from the old wheel to the candidate in the same run. Negative changes are faster.
+The two full runs use the same six workflows as the [previous release](https://github.com/Bloodstride-Labs/framegate/tree/v0.1.4/bench) plus its released Windows wheel as a paired control. The other two runs isolate the two releases. Each number in the change columns is the median of 30 per-case changes from the old wheel to the candidate in the same run. Negative changes are faster.
 
 | Run and raw data | Timed samples per method per case | Lower median | Median change | p95 change | Flags |
 |---|---:|---:|---:|---:|---:|
-| [Full comparison](results.json) | 30 | 16/30 | -1.00% | +0.48% | 10 |
-| [Reverse starting order](repeat.json) | 30 | 16/30 | -0.45% | -6.04% | 11 |
-| [Paired confirmation](confirmation.json) | 180 | 18/30 | -0.15% | -0.50% | 2 |
-| [Extended pairs](extended.json) | 1,200 | 22/30 | -0.32% | -1.31% | 0 |
+| [Full comparison](results.json) | 30 | 18/30 | -1.38% | -14.75% | 7 |
+| [Reverse starting order](repeat.json) | 30 | 19/30 | -1.69% | -3.45% | 6 |
+| [Paired confirmation](confirmation.json) | 180 | 15/30 | -0.16% | -6.08% | 6 |
+| [Extended pairs](extended.json) | 1,200 | 21/30 | -0.42% | -1.15% | 0 |
 
-The [release gate](gate.py) is unchanged. It requires an overall median improvement on all four passes and flags median increases above 15%, p95 increases above 25% or any growth in explicit scratch. The extended pass had **no flags**. The target 1080p BGR still-frame median fell 1.68% versus v0.1.3, from 1.1204 to 1.1016 ms. Its p95 fell 5.68%, from 1.8071 to 1.7044 ms. In the two balanced three-way comparisons the median improved 2.90% and 1.99% versus the same previous wheel. See [the profile and alignment study](PROFILE.md) for all samples and limitations.
+The [strict check](gate.py) requires a negative median of per-case median changes in all four passes. The 1,200-pair pass must have no increases above 15% for a median or 25% for a p95 and no increase in explicit scratch. Each run must agree on the outputs and timing controls. The four runs passed. The two 30-sample passes raised seven and six review flags. The 180-pair pass flagged p95 for both 720p noise cases, 1080p BGR noise and HoneyBee, and both 4K still cases. The [per-case table](PAIRED.md) retains every flag.
 
-The patch is narrow. In the extended check 22 medians fell, one tied and seven rose by at most 1.10%. The median reduction across 30 cases was just 0.32%. Eighteen p95 estimates fell. The largest increase was 19.26% for 720p BGR pan. No [paired interval](intervals.json) for a median or p95 increase lay wholly above zero. Only five median intervals lay wholly below zero. Intervals are exploratory per-case 95% estimates from 5,000 paired resamples of 100 blocks of 12 consecutive rounds without multiple-comparison correction. Smaller regressions, especially in the tails, remain possible.
+In the extended run 21 of 30 medians and 17 p95s fell. The 1080p BGR pan median went from 0.8857 to 0.8111 ms and p95 from 2.2635 to 1.7583 ms. Noise went from 0.9075 to 0.8570 ms at the median and from 2.8257 to 2.5840 ms at p95.
 
-Timing varied substantially in the 30-round runs. The release candidate beat Rust wide on median in 28 and 30 cases, while the previous wheel beat it in 28 on both passes. The first run favored wide on 1080p BGR pan and noise. The 180-pair comparison flagged the target p95 (+73.9%) and 1080p gray noise p95 (+46.3%). Both were below the review threshold in the extended run. The [paired report](PAIRED.md) retains all version deltas and the [full matrix](CASES.md) shows the variation between shorter runs. No timings were filtered.
+Framegate had a lower median than Rust wide on 28 and 29 cases. The released v0.1.4 wheel did so on 29 and 28 cases in the same runs. The first comparison favored wide on 720p BGR patch and 4K grayscale still. The repeat favored wide on 4K BGR HoneyBee. Both releases had lower medians than wide on the two target scenes in both full comparisons. The [full matrix](CASES.md) shows run-to-run variation. These results cannot establish a general advantage over Rust or a change in that ranking caused by this patch.
+
+Three extended medians tied and six rose. The largest increase was 1.28% on 4K grayscale still. The largest p95 increase was 19.12% on 4K grayscale HoneyBee. No [paired interval](intervals.json) for an extended median or p95 change lay wholly above zero. These exploratory 95% intervals resample 100 blocks of 12 consecutive rounds 5,000 times without correction for multiple comparisons. The data cannot rule out small slowdowns or changes in tail latency. No timings were dropped.
+
+The same-build comparison between short runs raised 19 review flags. The [case table](CASES.md) shows this run-to-run variation. Those comparisons span separate processes and are different from the within-run wheel comparisons used for release decisions.
+
+The [first](trials/02049ac/README.md) and [second](trials/44243d8/README.md) kernel revisions failed the same strict check. Their raw data remain separate from this release. See the [motion study](PROFILE.md) for the changes between revisions and both focused comparisons.
 
 ## HoneyBee in the primary run
 
-The table gives median milliseconds for each workflow. The p95 and throughput columns refer to 0.1.4. Every raw report includes individual nanoseconds, median and nearest-rank p95, frames/s, megapixels/s, reusable scratch bytes, shared process RSS and software versions. Frames/s is the reciprocal of median pair latency and excludes decoding and presentation.
+The table gives median milliseconds for each workflow. The p95 and throughput columns refer to 0.1.5. Every raw report includes individual nanoseconds, median and nearest-rank p95, frames/s, megapixels/s, reusable scratch bytes, shared process RSS and software versions. Frames/s is the reciprocal of median pair latency and excludes decoding and presentation.
 
-| Size | Input | 0.1.4 | p95 | Frames/s | 0.1.3 | OpenCV | NumPy | Rust imageproc | Rust wide |
+| Size | Input | 0.1.5 | p95 | Frames/s | 0.1.4 | OpenCV | NumPy | Rust imageproc | Rust wide |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 720p | Gray | 0.182 | 2.010 | 5504 | 0.177 | 1.231 | 6.593 | 0.833 | 0.275 |
-| 720p | BGR | 0.675 | 3.883 | 1482 | 0.670 | 4.004 | 17.106 | 4.795 | 0.810 |
-| 1080p | Gray | 0.451 | 8.638 | 2219 | 0.483 | 2.150 | 11.572 | 2.077 | 0.537 |
-| 1080p | BGR | 1.770 | 3.278 | 565 | 1.783 | 11.539 | 38.616 | 11.216 | 1.834 |
-| 4K | Gray | 1.982 | 3.628 | 505 | 2.063 | 9.487 | 36.825 | 8.457 | 2.151 |
-| 4K | BGR | 4.671 | 11.789 | 214 | 4.822 | 37.678 | 146.030 | 45.793 | 5.028 |
+| 720p | Gray | 0.198 | 0.337 | 5047 | 0.182 | 0.949 | 4.610 | 0.743 | 0.230 |
+| 720p | BGR | 0.490 | 0.763 | 2041 | 0.473 | 3.390 | 14.576 | 4.054 | 0.541 |
+| 1080p | Gray | 0.362 | 0.553 | 2761 | 0.327 | 1.790 | 9.928 | 1.588 | 0.431 |
+| 1080p | BGR | 1.135 | 1.913 | 881 | 1.242 | 8.551 | 27.008 | 7.510 | 1.459 |
+| 4K | Gray | 1.678 | 3.706 | 596 | 1.657 | 7.445 | 31.336 | 7.025 | 1.815 |
+| 4K | BGR | 5.538 | 43.297 | 181 | 5.671 | 43.380 | 159.380 | 43.712 | 5.797 |
 
 ## Method and limitations
 
@@ -57,7 +63,7 @@ New-Item -ItemType Directory -Force work
 curl.exe -fL https://ultravideo.fi/video/HoneyBee_3840x2160_120fps_420_8bit_HEVC_RAW.hevc -o work/bee.hevc
 $env:RUSTFLAGS="-C target-cpu=x86-64-v3"
 cargo build --release --locked --manifest-path bench/rust/Cargo.toml
-python -m pip install --no-deps --target work/old https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.3/framegate-0.1.3-cp311-abi3-win_amd64.whl
+python -m pip install --no-deps --target work/old https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.4/framegate-0.1.4-cp311-abi3-win_amd64.whl
 $settings = @("--cpu","Intel Core i5-13420H","--core","4","--previous","work/old/framegate")
 python -m bench.run @settings --out work/results.json
 python -m bench.run @settings --reverse --out work/repeat.json
@@ -69,6 +75,9 @@ python -m bench.profile --core 4 --previous work/old/framegate --out work/profil
 python -m bench.profile --core 4 --previous work/old/framegate --baseline-only --out work/before.json
 python -m bench.still --previous work/old/framegate --core 4 --out work/still.json
 python -m bench.still --previous work/old/framegate --core 4 --long-offsets --out work/alignment.json
+python -m bench.motion --previous work/old/framegate --core 4 --out work/motion.json
+python -m bench.motion --previous work/old/framegate --core 4 --seed 1791 --out work/motion-repeat.json
+python -m bench.check_motion work
 python -m bench.focus --core 4 --out work/focus.json
 python -m bench.check work/repeat.json --baseline work/results.json --table work/CASES.md
 ```

@@ -16,16 +16,16 @@ For standard 64-bit CPython 3.11+ with NumPy 2.x, choose the **cp311-abi3** whee
 
 ```sh
 # Windows x64, standard CPython 3.11+
-python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.4/framegate-0.1.4-cp311-abi3-win_amd64.whl
+python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.5/framegate-0.1.5-cp311-abi3-win_amd64.whl
 
 # Linux x86-64, standard CPython 3.11+
-python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.4/framegate-0.1.4-cp311-abi3-linux_x86_64.whl
+python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.5/framegate-0.1.5-cp311-abi3-linux_x86_64.whl
 
 # Browser or Node.js
-npm install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.4/bloodstride-labs-framegate-0.1.4.tgz
+npm install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.5/bloodstride-labs-framegate-0.1.5.tgz
 ```
 
-For Python 3.10 or a ctypes-only installation, download the [Windows](https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.4/framegate-0.1.4-py3-none-win_amd64.whl) or [Linux](https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.4/framegate-0.1.4-py3-none-linux_x86_64.whl) compatibility wheel. The same platform's two wheels ship identical Blood libraries. Check the active binding with `python -c "import framegate as fg; print(fg.binding, fg.backend)"`. See [v0.1.4](https://github.com/Bloodstride-Labs/framegate/releases/tag/v0.1.4) for hashes and all packages.
+For Python 3.10 or a ctypes-only installation, download the [Windows](https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.5/framegate-0.1.5-py3-none-win_amd64.whl) or [Linux](https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.5/framegate-0.1.5-py3-none-linux_x86_64.whl) compatibility wheel. The same platform's two wheels ship identical Blood libraries. Check the active binding with `python -c "import framegate as fg; print(fg.binding, fg.backend)"`. See [v0.1.5](https://github.com/Bloodstride-Labs/framegate/releases/tag/v0.1.5) for hashes and all packages.
 
 The [JavaScript package](site/README.md) uses WebAssembly SIMD and BigInt. The C SDK ZIPs include a generated header, libraries and [sample program](examples/pair.c). Run the example from the unpacked SDK directory with Clang on PATH.
 
@@ -67,9 +67,7 @@ print(stream.push(b).rect)          # (200, 100, 5, 20)
 
 ## Measurements
 
-On a Windows laptop with an Intel Core i5-13420H, 1,200 paired comparisons of separate, identical 1080p BGR frames took a median **1.102 ms** in v0.1.4 and **1.120 ms** in v0.1.3. The p95 fell from 1.807 to 1.704 ms. In two balanced comparisons with Rust wide included, the candidate's median was 2.9% and 2.0% lower than the previous release. Both Framegate versions beat wide in those runs.
-
-Across all 30 workloads the extended median improvement was 0.32%. Seven medians increased by up to 1.1%. Timing varied with the run and buffer alignment. [See the target profile](bench/PROFILE.md) and [release comparison](bench/PAIRED.md) for the full results.
+On a Windows laptop with an Intel Core i5-13420H, v0.1.5 reduced the median for 1080p BGR camera pan from 0.8857 to 0.8111 ms (8.42%) and noise from 0.9075 to 0.8570 ms (5.56%) against v0.1.4. Those numbers come from 1,200 paired measurements per case with reusable buffers and exact matching outputs. Across all 30 cases the median of the latency changes was -0.42%. The short reverse run favored v0.1.4 on noise. These measurements cover one CPU and specific inputs.
 
 [Read the method and limitations](bench/README.md), [compare all 30 workloads](bench/CASES.md) or [inspect raw nanoseconds](bench/results.json). The test footage belongs to the Ultra Video Group and is excluded from the project.
 

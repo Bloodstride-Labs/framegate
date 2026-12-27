@@ -104,3 +104,36 @@ test "RGB block peaks, equal cutoffs and separate allocations" {
     assert compare(a, b, cfg, mut out)
     assert out[0] == 2 && out[1] == 0 && out[3] == 256
 }
+
+test "dense RGB first row, empty suffix and a late isolated hit" {
+    let a = Vec.filled<u8>(1152, 0)
+    let b = Vec.filled<u8>(1152, 0)
+    let cfg: Vec<u64> = [64, 6, 3, 192, 192, 0, 0, 64, 6, 127, 0, 0, 0]
+    let out = Vec.filled<u64>(5, 0)
+    for i in 0..192 { b[i] = 128 }
+    assert compare(a, b, cfg, mut out)
+    assert out[0] == 64 && out[3] == 64 && out[4] == 1
+    b[192 + 95] = 255
+    b[192 + 96] = 255
+    b[768 + 1] = 128
+    assert compare(a, b, cfg, mut out)
+    assert out[0] == 67 && out[3] == 64 && out[4] == 5
+    b[1151] = 255
+    assert compare(a, b, cfg, mut out)
+    assert out[0] == 68 && out[4] == 6
+}
+
+test "dense RGB counts every byte position across the two masks" {
+    let a = Vec.filled<u8>(576, 0)
+    let b = Vec.filled<u8>(576, 0)
+    let cfg: Vec<u64> = [64, 3, 3, 192, 192, 0, 0, 64, 3, 12, 0, 0, 0]
+    let out = Vec.filled<u64>(5, 0)
+    for i in 0..192 { b[i] = 13 }
+    b[575] = 13
+    for i in 192..384 {
+        b[i] = 13
+        assert compare(a, b, cfg, mut out)
+        assert out[0] == 66 && out[3] == 64 && out[4] == 3
+        b[i] = 12
+    }
+}
