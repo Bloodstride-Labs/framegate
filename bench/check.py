@@ -16,7 +16,10 @@ def read(path):
         key = (r["w"], r["h"], r["channels"], r["scene"])
         assert key not in cases
         cases[key] = r
-        assert set(r["methods"]) == METHODS
+        methods = {"Framegate"} if report.get("pairs_only") else METHODS
+        if report.get("previous_version"):
+            methods = methods | {"Previous"}
+        assert set(r["methods"]) == methods
         assert len(r["outputs"]) == (3 if r["scene"] == "HoneyBee" else 1)
         for count, x, y, w, h in r["outputs"]:
             assert 0 <= count <= w*h and 0 <= x <= x+w <= r["w"] and 0 <= y <= y+h <= r["h"]
@@ -44,9 +47,11 @@ def main():
     args = parser.parse_args()
     base, old = read(args.baseline)
     candidate, new = read(args.candidate)
-    for name in ("threshold", "sha256", "cpu", "backend", "opencv_threads", "samples"):
-        if base[name] != candidate[name]:
+    for name in ("threshold", "sha256", "cpu", "backend", "opencv_threads", "samples", "core"):
+        if base.get(name) != candidate.get(name):
             raise ValueError(f"Incompatible {name}")
+    if base.get("pairs_only") or candidate.get("pairs_only"):
+        parser.error("use bench.gate for paired confirmation files")
     lines = ["# Per-case results", "",
              "The primary run gives median / p95 in milliseconds. Repeat columns show the percentage change in Framegate latency on the same build. Positive means slower. See [the protocol](README.md).", "",
              "| Pixels | Format | Scene | Framegate | Scalar | OpenCV | NumPy | imageproc | wide | Repeat median | Repeat p95 |",

@@ -1,0 +1,53 @@
+--- a/lib.blood
++++ b/lib.blood
+@@ -29,0 +30 @@
++@inline(never)
+@@ -31 +32 @@
+-priv fn span(a: [u8], b: [u8], i: u64, j: u64, n: u64, c: u64,
++priv fn span(a: [u8], b: [u8], c: u64,
+@@ -32,0 +34,2 @@
++    if a.len != b.len { return (0, 0, 0) }
++    let n = a.len / c
+@@ -38 +41,4 @@
+-        while x + 64 <= n {
++        for k in 0..(a.len / 64) {
++            let start = 64 * k
++            let aa = a[start..start + 64]
++            let bb = b[start..start + 64]
+@@ -40 +46 @@
+-                wide_lanes(a, b, i + x, j + x, t)
++                wide_lanes(aa, bb, 0, 0, t)
+@@ -42 +48 @@
+-                lanes(a, b, i + x, j + x, t) | (lanes(a, b, i + x + 32, j + x + 32, t) << 32)
++                lanes(aa, bb, 0, 0, t) | (lanes(aa, bb, 32, 32, t) << 32)
+@@ -52 +58 @@
+-            let bits = lanes(a, b, i + x, j + x, t)
++            let bits = lanes(a, b, x, x, t)
+@@ -62,6 +68,7 @@
+-        while x + 32 <= n {
+-            let p = i + 3 * x
+-            let q = j + 3 * x
+-            let l = lanes(a, b, p, q, t)
+-            let m = lanes(a, b, p + 32, q + 32, t)
+-            let r = lanes(a, b, p + 64, q + 64, t)
++        for k in 0..(a.len / 96) {
++            let start = k * 96
++            let aa = a[start..start + 96]
++            let bb = b[start..start + 96]
++            let l = lanes(aa, bb, 0, 0, t)
++            let m = lanes(aa, bb, 32, 32, t)
++            let r = lanes(aa, bb, 64, 64, t)
+@@ -86 +93 @@
+-            let mask = lanes(a, b, i + 4 * x, j + 4 * x, t)
++            let mask = lanes(a, b, 4 * x, 4 * x, t)
+@@ -97,2 +104,2 @@
+-        let p = i + c * x
+-        let q = j + c * x
++        let p = c * x
++        let q = c * x
+@@ -163,2 +170,3 @@
+-                    let (hits, first, last) = span(a, b, row * sa + x * c, row * sb + x * c,
+-                        length, c, cfg[9].to_u8(), cfg[12] == 0, wide)
++                    let (hits, first, last) = span(
++                        a[row * sa + x*c..row * sa + (x+length)*c],
++                        b[row * sb + x*c..row * sb + (x+length)*c], c, cfg[9].to_u8(), cfg[12] == 0, wide)

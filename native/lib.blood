@@ -4,17 +4,21 @@ priv const LIMIT: u64 = 2147483647
 
 // Unsigned saturated differences avoid signed-byte overflow at 128 and 255.
 @inline(always)
-priv fn lanes(a: [u8], b: [u8], i: u64, j: u64, t: u8) -> u64 {
-    let p = std.simd.u8x32.load_slice(a, i)
-    let q = std.simd.u8x32.load_slice(b, j)
+priv fn lanes(a: [u8], b: [u8], offset: u64, t: u8) -> u64 {
+    let p = std.simd.u8x32.load_slice(a, offset)
+    let q = std.simd.u8x32.load_slice(b, offset)
     let d = std.simd.u8x32.sat_sub(p, q) | std.simd.u8x32.sat_sub(q, p)
-    std.simd.boolx32.bitmask(d > std.simd.u8x32.splat(t)).to_u64()
+    // max(d - t, 0) is nonzero exactly for a changed byte. Adding 127
+    // with saturation puts that predicate in bit 7 for the mask extraction.
+    let adjusted = std.simd.u8x32.sat_sub(d, std.simd.u8x32.splat(t))
+    let high = std.simd.u8x32.sat_add(adjusted, std.simd.u8x32.splat(127))
+    std.simd.boolx32.bitmask(high > 127).to_u64()
 }
 
 @inline(always)
-priv fn wide_lanes(a: [u8], b: [u8], i: u64, j: u64, t: u8) -> u64 {
-    let p = std.simd.u8x64.load_slice(a, i)
-    let q = std.simd.u8x64.load_slice(b, j)
+priv fn wide_lanes(a: [u8], b: [u8], offset: u64, t: u8) -> u64 {
+    let p = std.simd.u8x64.load_slice(a, offset)
+    let q = std.simd.u8x64.load_slice(b, offset)
     let d = std.simd.u8x64.sat_sub(p, q) | std.simd.u8x64.sat_sub(q, p)
     std.simd.boolx64.bitmask(d > std.simd.u8x64.splat(t))
 }
@@ -25,31 +29,42 @@ priv fn differs(p: u8, q: u8, t: u8) -> bool {
 }
 
 // Return count and exclusive x bounds, relative to this span.
-// RGB masks split on a pixel boundary every 48 bits. Keep bit zero of
-// each triplet so a change in two or three channels still counts once.
+// The caller supplies equal-length, packed row segments. Take a checked
+// slice for each complete block so constant-offset vector loads stay in
+// bounds by construction. Leave any partial final block to the scalar loop.
+@inline(never)
 @overflow(wrap)
-priv fn span(a: [u8], b: [u8], i: u64, j: u64, n: u64, c: u64,
+priv fn span(a: [u8], b: [u8], c: u64,
              t: u8, vector: bool, wide: bool) -> (u64, u64, u64) {
+    assert a.len == b.len
+    let n = if c == 1 { a.len } else if c == 3 { a.len / 3 } else { a.len / 4 }
     let count: u64 = 0
     let first = n
     let last: u64 = 0
     let x: u64 = 0
     if vector && c == 1 {
-        while x + 64 <= n {
+        let final_start: u64 = 0
+        let final_mask: u64 = 0
+        for k in 0..(a.len / 64) {
+            let start = 64 * k
+            let aa = a[start..start + 64]
+            let bb = b[start..start + 64]
             let bits = if wide {
-                wide_lanes(a, b, i + x, j + x, t)
+                wide_lanes(aa, bb, 0, t)
             } else {
-                lanes(a, b, i + x, j + x, t) | (lanes(a, b, i + x + 32, j + x + 32, t) << 32)
+                lanes(aa, bb, 0, t) | (lanes(aa, bb, 32, t) << 32)
             }
-            count += bits.popcount()
             if bits != 0 {
-                first = std.num.min(first, x + bits.trailing_zeros())
-                last = x + 64 - bits.leading_zeros()
+                if count == 0 { first = start + bits.trailing_zeros() }
+                final_start = start
+                final_mask = bits
+                count += bits.popcount()
             }
             x += 64
         }
+        if count != 0 { last = final_start + 64 - final_mask.leading_zeros() }
         if x + 32 <= n {
-            let bits = lanes(a, b, i + x, j + x, t)
+            let bits = lanes(a, b, x, t)
             count += bits.popcount()
             if bits != 0 {
                 first = std.num.min(first, x + bits.trailing_zeros())
@@ -59,31 +74,43 @@ priv fn span(a: [u8], b: [u8], i: u64, j: u64, n: u64, c: u64,
         }
     }
     if vector && c == 3 {
-        while x + 32 <= n {
-            let p = i + 3 * x
-            let q = j + 3 * x
-            let l = lanes(a, b, p, q, t)
-            let m = lanes(a, b, p + 32, q + 32, t)
-            let r = lanes(a, b, p + 64, q + 64, t)
-            let u = l | (m << 32)
-            let v = (m >> 16) | (r << 16)
-            let lo = (u | (u >> 1) | (u >> 2)) & 0x249249249249
-            let hi = (v | (v >> 1) | (v >> 2)) & 0x249249249249
-            count += lo.popcount() + hi.popcount()
-            if lo != 0 {
-                first = std.num.min(first, x + lo.trailing_zeros() / 3)
-                last = x + 1 + (63 - lo.leading_zeros()) / 3
-            }
-            if hi != 0 {
-                first = std.num.min(first, x + 16 + hi.trailing_zeros() / 3)
-                last = x + 17 + (63 - hi.leading_zeros()) / 3
+        let final_start: u64 = 0
+        let final_mask: u64 = 0
+        for k in 0..(a.len / 96) {
+            let start = k * 96
+            let aa = a[start..start + 96]
+            let bb = b[start..start + 96]
+            let l = lanes(aa, bb, 0, t)
+            let m = lanes(aa, bb, 32, t)
+            let r = lanes(aa, bb, 64, t)
+            if (l | m | r) != 0 {
+                // u covers bytes 0..63, v covers 48..95. Track the first
+                // changed byte once and save the final nonempty mask.
+                // Byte positions become pixel positions after the loop.
+                let u = l | (m << 32)
+                let v = (m >> 16) | (r << 16)
+                if count == 0 {
+                    first = start + (if u == 0 { 48 + v.trailing_zeros() } else { u.trailing_zeros() })
+                }
+                final_start = if v == 0 { start } else { start + 48 }
+                final_mask = if v == 0 { u } else { v }
+                // Count only bits 0,3,...,45 per half. No triple crosses
+                // the split at byte 48, and the overlap is never counted.
+                let lo = (u | (u >> 1) | (u >> 2)) & 0x249249249249
+                let hi = (v | (v >> 1) | (v >> 2)) & 0x249249249249
+                count += lo.popcount() + hi.popcount()
             }
             x += 32
         }
+        if count != 0 {
+            first = first / 3
+            last = (final_start + 63 - final_mask.leading_zeros()) / 3 + 1
+        }
     }
     if vector && c == 4 {
-        while x + 8 <= n {
-            let mask = lanes(a, b, i + 4 * x, j + 4 * x, t)
+        for k in 0..(a.len / 32) {
+            let start = 32 * k
+            let mask = lanes(a[start..start + 32], b[start..start + 32], 0, t)
             let bits = (mask | (mask >> 1) | (mask >> 2)) & 0x11111111
             count += bits.popcount()
             if bits != 0 {
@@ -94,10 +121,9 @@ priv fn span(a: [u8], b: [u8], i: u64, j: u64, n: u64, c: u64,
         }
     }
     while x < n {
-        let p = i + c * x
-        let q = j + c * x
-        if differs(a[p], b[q], t) || (c != 1 && (differs(a[p + 1], b[q + 1], t) ||
-            differs(a[p + 2], b[q + 2], t))) {
+        let p = c * x
+        if differs(a[p], b[p], t) || (c != 1 && (differs(a[p + 1], b[p + 1], t) ||
+            differs(a[p + 2], b[p + 2], t))) {
             first = std.num.min(first, x)
             last = x + 1
             count += 1
@@ -160,8 +186,10 @@ pub fn compare(a: [u8], b: [u8], cfg: [u64], mut out: [u64]) -> bool {
                 let x2: u64 = 0
                 let y2: u64 = 0
                 for row in y..std.num.min(y + th, y0 + rh) {
-                    let (hits, first, last) = span(a, b, row * sa + x * c, row * sb + x * c,
-                        length, c, cfg[9].to_u8(), cfg[12] == 0, wide)
+                    let i = row * sa + x * c
+                    let j = row * sb + x * c
+                    let (hits, first, last) = span(a[i..i + length * c], b[j..j + length * c],
+                        c, cfg[9].to_u8(), cfg[12] == 0, wide)
                     if hits != 0 {
                         count += hits
                         x1 = std.num.min(x1, x + first)

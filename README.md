@@ -10,17 +10,17 @@ Use the count to decide whether to process a frame. Use the rectangle or optiona
 
 ## Install
 
-Choose one package from [v0.1.0](https://github.com/Bloodstride-Labs/framegate/releases/tag/v0.1.0). The wheels need 64-bit Python 3.10+ and a compatible NumPy 2.x release. Linux binaries were tested on Ubuntu 24.04 x86-64 and carry a linux_x86_64 tag with no manylinux claim.
+Choose one package from [v0.1.1](https://github.com/Bloodstride-Labs/framegate/releases/tag/v0.1.1). The wheels need 64-bit Python 3.10+ and a compatible NumPy 2.x release. Linux binaries were tested on Ubuntu 24.04 x86-64 and carry a linux_x86_64 tag with no manylinux claim.
 
 ```sh
 # Windows x64
-python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.0/framegate-0.1.0-py3-none-win_amd64.whl
+python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.1/framegate-0.1.1-py3-none-win_amd64.whl
 
 # Linux x86-64
-python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.0/framegate-0.1.0-py3-none-linux_x86_64.whl
+python -m pip install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.1/framegate-0.1.1-py3-none-linux_x86_64.whl
 
 # Browser or Node.js
-npm install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.0/bloodstride-labs-framegate-0.1.0.tgz
+npm install https://github.com/Bloodstride-Labs/framegate/releases/download/v0.1.1/bloodstride-labs-framegate-0.1.1.tgz
 ```
 
 The [JavaScript package](site/README.md) uses WebAssembly SIMD and BigInt. The C SDK ZIPs include a generated header, libraries and [sample program](examples/pair.c). Run the example from the unpacked SDK directory with Clang on PATH.
@@ -63,7 +63,9 @@ print(stream.push(b).rect)          # (200, 100, 5, 20)
 
 ## Measurements
 
-On one Windows laptop with an Intel Core i5-13420H, a 1080p BGR pair from the HoneyBee sequence took a median 2.699 ms with Framegate and 2.094 ms with a fused Rust wide comparator. OpenCV with one thread took 12.654 ms, imageproc took 12.586 ms and NumPy took 55.257 ms. These are 30 samples per workflow over three frame pairs with reused buffers. A same-build repeat showed substantial variation across the suite.
+On a Windows laptop with an Intel Core i5-13420H, version 0.1.1 reduced median latency in all 30 cases in an extended check with 1,200 paired samples per case against 0.1.0. The median reduction across cases was 17.2%. Three p95 values rose by 1.8% to 7.9%. No case exceeded the project's latency review thresholds in this run.
+
+In two shorter full-suite runs, Framegate had lower median latency than the Rust wide comparator in 14 and 16 cases out of 30. [See the profile](bench/PROFILE.md) and [paired results](bench/PAIRED.md) for the changes, short-run fluctuations and uncertainty.
 
 [Read the method and limitations](bench/README.md), [compare all 30 workloads](bench/CASES.md) or [inspect raw nanoseconds](bench/results.json). The test footage belongs to the Ultra Video Group and is excluded from the project.
 

@@ -2,6 +2,7 @@
 import argparse
 import ctypes as ct
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -128,18 +129,47 @@ def version(cmd):
     return subprocess.check_output(cmd.split(), text=True).splitlines()[0]
 
 
+def load_previous(package):
+    """Explicit path to the trusted, unpacked release wheel's framegate directory."""
+    spec = importlib.util.spec_from_file_location("previous_framegate", package / "__init__.py")
+    previous = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(previous)
+    if previous.backend != fg.backend or previous.__version__ == fg.__version__:
+        raise ValueError("Need a different version with the same backend")
+    return previous
+
+
+def describe(times, scratch):
+    ms = statistics.median(times) / 1e6
+    return dict(median_ms=ms, p95_ms=sorted(times)[math.ceil(.95*len(times))-1]/1e6,
+                fps=1000/ms, scratch_bytes=scratch, raw_ns=times)
+
+
+def digest(module):
+    return hashlib.sha256(Path(module._lib._name).read_bytes()).hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--video", type=Path, default=Path("work/bee.hevc"))
     parser.add_argument("--out", type=Path, default=Path("work/results.json"))
     parser.add_argument("--samples", type=int, default=30)
     parser.add_argument("--cpu", required=True)
+    parser.add_argument("--previous", type=Path, help="trusted previous framegate package directory")
+    parser.add_argument("--core", type=int, help="logical CPU for this process only")
+    parser.add_argument("--reverse", action="store_true", help="reverse paired starting order")
+    parser.add_argument("--pairs-only", action="store_true", help="long paired confirmation run")
     args = parser.parse_args()
+    if args.samples < 1 or (args.pairs_only and not args.previous):
+        parser.error("positive sample count and a previous package for pairs-only are required")
+    proc = psutil.Process()
+    if args.core is not None:
+        proc.cpu_affinity([args.core])
+    previous = load_previous(args.previous) if args.previous else None
     cv.setNumThreads(1)
     frames = decode(args.video)
     rust = load_rust()
     rng = random.Random(31415)
-    proc = psutil.Process()
     crates = tomllib.loads(Path("bench/rust/Cargo.lock").read_text())["package"]
     report = dict(cpu=args.cpu, os=platform.platform(), ram_bytes=psutil.virtual_memory().total,
                   logical_cpus=psutil.cpu_count(), cores=psutil.cpu_count(logical=False),
@@ -151,19 +181,39 @@ def main():
                   blood=version("blood --version"), clang=version("clang --version"),
                   framegate=fg.__version__, backend=fg.backend, threshold=T,
                   footage=URL, sha256=DIGEST, samples=args.samples, cases=[])
+    report.update(core=args.core, reverse=args.reverse, pairs_only=args.pairs_only,
+                  binary_sha256=digest(fg), warmups=3, shuffle_seed=31415)
+    if previous:
+        report.update(previous_version=previous.__version__, previous_sha256=digest(previous))
     for w, h in [(1280, 720), (1920, 1080), (3840, 2160)]:
         for c in (1, 3):
             methods, buf = adapters(w, h, c, rust)
+            if previous:
+                storage = np.empty(5, np.uint64)
+
+                def prior(a, b):
+                    result = previous.compare(a, b, T, out=storage)
+                    return result.count, *result.rect
+
             for label, pairs in inputs(w, h, c, frames):
                 expected = [methods["OpenCV"][0](*p) for p in pairs]
-                ns = {k: [] for k in methods}
-                order = list(methods)
+                order = ["Framegate"] if args.pairs_only else list(methods)
+                calls = {k: methods[k][0] for k in order}
+                if previous:
+                    calls["Previous"] = prior
+                ns = {k: [] for k in calls}
                 for i in range(-3, args.samples):
                     rng.shuffle(order)
                     j = i % len(pairs)
                     a, b = pairs[j]
-                    for key in order:
-                        fn = methods[key][0]
+                    # Keep the original six-way shuffle. Place the previous release
+                    # adjacent to the candidate and balance which runs first.
+                    sequence = order.copy()
+                    if previous:
+                        after = (i + int(args.reverse)) % 2
+                        sequence.insert(order.index("Framegate") + after, "Previous")
+                    for key in sequence:
+                        fn = calls[key]
                         start = time.perf_counter_ns()
                         value = fn(a, b)
                         elapsed = time.perf_counter_ns() - start
@@ -173,14 +223,13 @@ def main():
                             ns[key].append(elapsed)
                 results = {}
                 for key, times in ns.items():
-                    ms = statistics.median(times)/1e6
-                    results[key] = dict(median_ms=ms, p95_ms=sorted(times)[math.ceil(.95*len(times))-1]/1e6,
-                                        fps=1000/ms, mpix_s=w*h/ms/1000, scratch_bytes=methods[key][1],
-                                        raw_ns=times)
+                    stats = describe(times, 0 if key == "Previous" else methods[key][1])
+                    stats["mpix_s"] = w*h/stats["median_ms"]/1000
+                    results[key] = stats
                 report["cases"].append(dict(w=w, h=h, channels=c, scene=label,
                                              outputs=expected, process_rss_bytes=proc.memory_info().rss,
                                              methods=results))
-                args.out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+                args.out.write_text(json.dumps(report, indent=2), encoding="utf-8", newline="\n")
                 print(w, c, label, *(f"{k}={v['median_ms']:.3f}" for k,v in results.items()), flush=True)
             rust.release_scratch(buf)
             del methods
