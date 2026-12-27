@@ -15,7 +15,15 @@ $('copy').onclick=async()=>{
   try {
     await navigator.clipboard.writeText($('command').textContent)
     $('copy').textContent='Copied'
-  } catch { $('copy').textContent='Select the command below' }
+  } catch {
+    const command=$('command');
+    const range=document.createRange();
+    range.selectNodeContents(command);
+    const selection=window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    $('copy').textContent='Command selected — press Ctrl/Cmd+C';
+  }
   setTimeout(()=>{$('copy').textContent='Copy command'},1800)
 }
 
