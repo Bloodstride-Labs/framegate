@@ -146,3 +146,15 @@ import {zoneEvents} from '../site/framegate.mjs'
   for await(const event of zoneEvents(counted,frames,2,1,zones))break
   assert.equal(closed,2)
 }
+
+import {zoneWindows} from '../site/framegate.mjs'
+{
+  const sequence=[[-1,0],[0,255],[1,0],[2,0],[15,255],[16,0]]
+  const frames=sequence.map(([time,p])=>({time,frame:Uint8Array.of(p)}))
+  const output=[]
+  for await(const row of zoneWindows(open,frames,1,1,[{id:'x',roi:[0,0,1,1]}],
+    {interval:2,maxGap:4}))output.push(row)
+  assert.deepEqual(output.map(w=>[w.start,w.comparisons,w.gaps,w.zones[0].total]),
+    [[-2,0,0,0],[0,2,0,2],[2,1,0,0],[14,0,1,0],[16,1,0,1]])
+  assert.equal(output[1].zones[0].peakTime,0)
+}

@@ -154,3 +154,7 @@ Import watchZones alongside createFramegate. With an initialized open function u
 ## Detect events independently by zone
 
 Import zoneEvents and feed `zoneEvents(open, frames, width, height, zones, {startHits:2,endQuiet:3,maxGap:500})` an iterable of objects with time and frame. Timestamps must increase. Use the same unit for maxGap. Active streaks start on the first qualifying comparison, end after the configured quiet count and report lastHit, peak pixel count, peak time and the peak bounding box. Gaps longer than maxGap flush confirmed events and reset the baseline. Each result reports quiet, gap or end. Pending streaks shorter than startHits are discarded. Breaking iteration closes the sessions.
+
+## Summarize zone activity in fixed time windows
+
+Use `zoneWindows(open,frames,width,height,zones,{interval:60000,maxGap:500})` for timestamped frames in milliseconds. Results include half-open bounds, frame and comparison counts, baseline resets, active comparisons, summed changed pixels and the earliest peak per zone. Comparisons count toward the newer frame’s window, even across a boundary. Only occupied windows are emitted. A gap exceeding maxGap resets the baseline. Empty time is never filled with synthetic motion.

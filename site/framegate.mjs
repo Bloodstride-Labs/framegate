@@ -217,3 +217,41 @@ export async function* zoneEvents(open,frames,width,height,zones,
     yield* flush('end')
   }finally{monitor.close()}
 }
+
+// Summaries are attributed to the timestamp of the newer frame.
+export async function* zoneWindows(open,frames,width,height,zones,
+    {interval,origin=0,channels=1,maxGap=Infinity,maxBytes=134217728}={}){
+  if(!Number.isSafeInteger(interval)||interval<1||!Number.isSafeInteger(origin)||
+     !(maxGap===Infinity||Number.isSafeInteger(maxGap)&&maxGap>0))throw RangeError('Invalid window settings')
+  const create=()=>watchZones(open,width,height,zones,{channels,maxBytes})
+  let monitor=create(),last=null,window=null
+  const ids=zones.map(z=>z.id)
+  try{
+    for await(const {frame,time} of frames){
+      if(!Number.isSafeInteger(time-origin)||(last!==null&&time<=last))throw RangeError('Invalid timestamp')
+      const start=origin+Math.floor((time-origin)/interval)*interval
+      if(!Number.isSafeInteger(start)||!Number.isSafeInteger(start+interval))throw RangeError('Window overflow')
+      if(window&&window.start!==start){
+        yield window
+        window=null
+      }
+      if(!window)window={start,end:start+interval,frames:0,comparisons:0,gaps:0,
+        zones:ids.map(id=>({id,active:0,total:0,peak:0,peakTime:null}))}
+      if(last!==null&&time-last>maxGap){
+        monitor.close();monitor=create();window.gaps++
+      }
+      const {results}=monitor.push(frame,time)
+      last=time
+      window.frames++
+      if(results.length)window.comparisons++
+      for(const [i,{count,active}] of results.entries()){
+        const stat=window.zones[i]
+        stat.total+=count
+        if(!Number.isSafeInteger(stat.total))throw RangeError('Window total exceeds safe integer range')
+        stat.active+=Number(active)
+        if(stat.peakTime===null||count>stat.peak){stat.peak=count;stat.peakTime=time}
+      }
+    }
+    if(window)yield window
+  }finally{monitor.close()}
+}
