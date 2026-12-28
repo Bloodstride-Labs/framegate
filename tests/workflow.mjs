@@ -21,3 +21,21 @@ assert.deepEqual(separatedReport.events.map(({changes})=>changes.map(({frame})=>
 assert.deepEqual(run(separated,1,1,1,20).events,[])
 
 console.log('framegate workflow checks passed')
+
+const {createFramegate,motionEvents}=await import('../site/framegate.mjs')
+const open=await createFramegate(await readFile(new URL('../site/framegate.wasm',import.meta.url)))
+async function collect(chunks,width,opts){
+  const events=[]
+  for await(const event of motionEvents(open,chunks,width,1,opts))events.push(event)
+  return events
+}
+for(let i=0;i<=input.length;i++){
+  const stream=await collect([input.subarray(0,i),input.subarray(i)],6,{threshold:59,minimum:2})
+  assert.deepEqual(stream.map(e=>[e.start,e.end]),run(input,6,1,1,59,2).events.map(e=>[e.start,e.end]))
+}
+const filtered=await collect([Uint8Array.of(0,9,9,1,9,9,1,1,1)],1,{startHits:2,endQuiet:2})
+assert.deepEqual(filtered,[{start:3,end:7,hits:3,peak:1,peakFrame:3}])
+await assert.rejects(collect([input.subarray(1)],6),/Truncated/)
+const reused=new Uint8Array([1])
+async function* frames(){yield reused;reused[0]=4;yield reused}
+assert.equal((await collect(frames(),1))[0].peak,1)
