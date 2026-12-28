@@ -10,6 +10,18 @@
 
 Use the count to decide whether to process a frame. Use the rectangle or optional tile grid to locate the changes. Framegate compares pixel values. It does not distinguish object motion from exposure changes or camera movement.
 
+## Index motion events in raw video frames
+
+Compare consecutive grayscale, RGB or RGBA frames. Emit frames that exceed a changed-pixel minimum with their bounding rectangles and group consecutive hits into events.
+
+~~~sh
+node tools/motion.mjs examples/input.raw 3 2 1 59 2
+~~~
+
+Run from the repository root with Node.js 22 or newer. The result goes to standard output. Redirect it to a new file to use it in another tool. The command accepts regular files up to 64 MiB. Arguments are width, height, channels, threshold and minimum changed pixels. Supply tightly packed raw frames in a single file. Convert compressed video to raw frames first. Events use zero-based frame numbers and exclusive ends. A pixel changes only above the threshold. Limit 250,000 frames.
+
+Import the named function `run` from `./tools/motion.mjs` for programmatic use. See [the workflow tests](tests/workflow.mjs) for input and output examples.
+
 ## Install
 
 For standard 64-bit CPython 3.11+ with NumPy 2.x, choose the **cp311-abi3** wheel. It adds a small optional buffer adapter for packed full-frame calls. The **py3-none** compatibility wheel retains the ctypes binding for Python 3.10+ on the same platforms. Choose one wheel per environment. When switching between wheel variants of the same version, use pip's `--force-reinstall --no-deps` with NumPy already installed. Linux was tested on Ubuntu 24.04 x86-64 with no manylinux claim.
