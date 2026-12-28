@@ -7,3 +7,7 @@ All library pixel operations belong in native/lib.blood. Keep foreign bindings l
 For kernel changes, add native checks and extend the Python property oracles and Node tests. Cover both sides of a vector boundary, partial tiles, channel crossings, threshold equality, empty results and stale reusable outputs. Compare scalar and SIMD. Rebuild WebAssembly whenever the kernel changes. Check both ordinary and FRAMEGATE_BASELINE=1 imports.
 
 For timing changes include [repeatable measurements](bench/README.md) with exact-output checks, matched buffers, raw samples, hardware and limitations. Keep licensed videos out of Git. Follow the [security reporting policy](SECURITY.md) for issues involving unsafe memory access.
+
+## Pull request requirements
+
+Use the [PR template](.github/pull_request_template.md) for every change. Include verification results and an explicit AI disclosure even when no AI was used. See the [submission rules](AGENTS.md#pull-requests).
