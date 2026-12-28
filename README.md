@@ -150,3 +150,7 @@ Require consecutive hits to start. Once active, tolerate shorter quiet runs. The
 ## Monitor independent zones
 
 Import watchZones alongside createFramegate. With an initialized open function use `const monitor = watchZones(open,640,480,[{id:'door',roi:[0,0,160,240],threshold:18,minimum:30}])`. Push tightly packed grayscale bytes and increasing integer timestamps with `monitor.push(frame,time)`. The first frame initializes the baseline. Later results carry absolute-frame bounds, counts and an active flag for each region. Call monitor.close() in a finally block. Frame buffers can be reused immediately. Set channels to 3 or 4 for color. Two full frame copies per zone count against the default 128 MiB frame budget, with additional runtime overhead. Overlapping zones count independently.
+
+## Detect events independently by zone
+
+Import zoneEvents and feed `zoneEvents(open, frames, width, height, zones, {startHits:2,endQuiet:3,maxGap:500})` an iterable of objects with time and frame. Timestamps must increase. Use the same unit for maxGap. Active streaks start on the first qualifying comparison, end after the configured quiet count and report lastHit, peak pixel count, peak time and the peak bounding box. Gaps longer than maxGap flush confirmed events and reset the baseline. Each result reports quiet, gap or end. Pending streaks shorter than startHits are discarded. Breaking iteration closes the sessions.
