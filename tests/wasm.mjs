@@ -173,3 +173,15 @@ import {regions} from '../site/framegate.mjs'
     assert.throws(()=>regions(frame,{connectivity:5}))
   }finally{session.close()}
 }
+
+import {calibrateZones} from '../site/framegate.mjs'
+{
+  const zones=[{id:'left',roi:[0,0,2,1]},{id:'right',roi:[2,0,1,1]}]
+  const frames=[[0,0,0],[1,0,1],[1,0,0],[0,0,0]].map((a,time)=>({time,frame:Uint8Array.from(a)}))
+  const result=await calibrateZones(open,frames,3,1,zones,{limit:2,quantile:1})
+  assert.deepEqual(result.map(r=>[r.noise,r.minimum,r.saturated]),[[1,2,false],[1,null,true]])
+  await assert.rejects(calibrateZones(open,[],3,1,zones))
+  const controller=new AbortController()
+  controller.abort()
+  await assert.rejects(calibrateZones(open,frames,3,1,zones,{signal:controller.signal}),{name:'AbortError'})
+}

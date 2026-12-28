@@ -292,3 +292,33 @@ export function regions(result,{minimum=1,connectivity=4}={}){
   }
   return output
 }
+
+// Calibrate minimum changed-pixel counts on a quiet recording. Keep no frames.
+export async function calibrateZones(open,frames,width,height,zones,
+  {quantile=.99,margin=1,limit=3000,signal,...options}={}){
+  if(!Number.isFinite(quantile)||quantile<=0||quantile>1||!Number.isSafeInteger(margin)||margin<1||
+     !Number.isSafeInteger(limit)||limit<1||limit>50000)throw RangeError('Invalid calibration options')
+  signal?.throwIfAborted()
+  const monitor=watchZones(open,width,height,zones,options)
+  try{
+    const settings=zones.map(({id,roi,threshold=0})=>({id,roi:roi.slice(),threshold}))
+    const counts=settings.map(()=>new Uint32Array(limit))
+    let comparisons=0
+    for await(const {frame,time} of frames){
+      signal?.throwIfAborted()
+      const {results}=monitor.push(frame,time)
+      if(!results.length)continue
+      for(const [i,result] of results.entries())counts[i][comparisons]=result.count
+      if(++comparisons===limit)break
+    }
+    signal?.throwIfAborted()
+    if(!comparisons)throw RangeError('Calibration needs two or more frames')
+    return settings.map((zone,i)=>{
+      const sorted=counts[i].subarray(0,comparisons).sort()
+      const noise=sorted[Math.ceil(quantile*comparisons)-1]
+      const area=zone.roi[2]*zone.roi[3]
+      const saturated=margin>area-noise
+      return {...zone,comparisons,noise,minimum:saturated?null:noise+margin,saturated}
+    })
+  }finally{monitor.close()}
+}

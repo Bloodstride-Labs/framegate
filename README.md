@@ -162,3 +162,7 @@ Use `zoneWindows(open,frames,width,height,zones,{interval:60000,maxGap:500})` fo
 ## Separate distant motion regions
 
 Pass a tiled comparison result to `regions(result,{minimum:3,connectivity:8})`. The function groups adjacent tiles that each have at least three changed pixels. The default four-neighbor rule excludes diagonals. Each group reports a pixel count, number of active tiles and bounding rectangle in original frame coordinates. It uses the rectangles computed by Blood and never expands the input into a mask. These groups describe connected tiles, so small objects in one tile can merge. Limit one million tiles.
+
+## Choose region thresholds from a quiet recording
+
+Use `await calibrateZones(open,frames,width,height,zones,{quantile:0.99,margin:1,limit:3000})` before starting a monitor. The input format matches zoneEvents. Blood counts the pixels changed at each zone’s intensity threshold. The nearest-rank quantile plus a positive margin becomes the suggested minimum changed-pixel count. A saturated zone returns minimum null and must be reviewed before reuse. Use a quiet representative sample and validate separately on actual motion. The fit retains one uint32 count per zone per comparison, with at most 50,000 comparisons. Cancellation closes every session.
