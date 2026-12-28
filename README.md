@@ -144,3 +144,7 @@ for await (const event of motionEvents(open, stream, 320, 240, {
 ~~~
 
 Require consecutive hits to start. Once active, tolerate shorter quiet runs. The end is exclusive after the last hit. Each event reports the hit count, maximum changed pixels and first peak frame. EOF emits a qualified open run. A partial final frame throws, so treat earlier streamed events as provisional until completion. Memory is one frame plus the reusable comparison session and the caller’s current chunk. Use packed frames up to 64 MiB.
+
+## Monitor independent zones
+
+Import watchZones alongside createFramegate. With an initialized open function use `const monitor = watchZones(open,640,480,[{id:'door',roi:[0,0,160,240],threshold:18,minimum:30}])`. Push tightly packed grayscale bytes and increasing integer timestamps with `monitor.push(frame,time)`. The first frame initializes the baseline. Later results carry absolute-frame bounds, counts and an active flag for each region. Call monitor.close() in a finally block. Frame buffers can be reused immediately. Set channels to 3 or 4 for color. Two full frame copies per zone count against the default 128 MiB frame budget, with additional runtime overhead. Overlapping zones count independently.
