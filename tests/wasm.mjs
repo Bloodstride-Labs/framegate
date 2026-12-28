@@ -111,3 +111,20 @@ for (const scalar of [true, false]) {
   run.close()
 }
 console.log('Rejected short frame preserves previous frame passed')
+
+import {watchZones} from '../site/framegate.mjs'
+{
+  const camera=watchZones(open,4,1,[{id:'a',roi:[0,0,2,1]},{id:'b',roi:[2,0,2,1],threshold:10}])
+  const frame=new Uint8Array(4)
+  assert.deepEqual(camera.push(frame,0).results,[])
+  frame.set([5,0,10,11])
+  assert.throws(()=>camera.push(frame,0))
+  const first=camera.push(frame,1)
+  assert.deepEqual(first.results.map(x=>x.count),[1,1])
+  frame.fill(0)
+  assert.deepEqual(camera.push(frame,2).results.map(x=>x.count),[1,1])
+  assert.deepEqual(first.results[1].rect,[3,0,1,1])
+  camera.close()
+  assert.throws(()=>camera.push(frame,3))
+  assert.throws(()=>watchZones(open,4,1,[{id:'a',roi:[0,0,5,1]}]))
+}
