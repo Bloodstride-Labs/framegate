@@ -158,3 +158,7 @@ Import zoneEvents and feed `zoneEvents(open, frames, width, height, zones, {star
 ## Summarize zone activity in fixed time windows
 
 Use `zoneWindows(open,frames,width,height,zones,{interval:60000,maxGap:500})` for timestamped frames in milliseconds. Results include half-open bounds, frame and comparison counts, baseline resets, active comparisons, summed changed pixels and the earliest peak per zone. Comparisons count toward the newer frame’s window, even across a boundary. Only occupied windows are emitted. A gap exceeding maxGap resets the baseline. Empty time is never filled with synthetic motion.
+
+## Separate distant motion regions
+
+Pass a tiled comparison result to `regions(result,{minimum:3,connectivity:8})`. The function groups adjacent tiles that each have at least three changed pixels. The default four-neighbor rule excludes diagonals. Each group reports a pixel count, number of active tiles and bounding rectangle in original frame coordinates. It uses the rectangles computed by Blood and never expands the input into a mask. These groups describe connected tiles, so small objects in one tile can merge. Limit one million tiles.

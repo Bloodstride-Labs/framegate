@@ -158,3 +158,18 @@ import {zoneWindows} from '../site/framegate.mjs'
     [[-2,0,0,0],[0,2,0,2],[2,1,0,0],[14,0,1,0],[16,1,0,1]])
   assert.equal(output[1].zones[0].peakTime,0)
 }
+
+import {regions} from '../site/framegate.mjs'
+{
+  const session=open(7,5,{channels:1,roi:[1,1,6,4],tile:[2,2]})
+  const a=new Uint8Array(35),b=a.slice()
+  b[8]=b[9]=b[24]=b[27]=255
+  try{
+    const frame=session.compare(a,b)
+    assert.deepEqual(regions(frame),[
+      {rect:[1,1,2,1],count:2,blocks:1},{rect:[3,3,4,1],count:2,blocks:2}])
+    assert.deepEqual(regions(frame,{connectivity:8}),[{rect:[1,1,6,3],count:4,blocks:3}])
+    assert.equal(regions(frame,{minimum:2}).length,1)
+    assert.throws(()=>regions(frame,{connectivity:5}))
+  }finally{session.close()}
+}
