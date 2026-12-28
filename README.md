@@ -10,6 +10,13 @@
 
 Use the count to decide whether to process a frame. Use the rectangle or optional tile grid to locate the changes. Framegate compares pixel values. It does not distinguish object motion from exposure changes or camera movement.
 
+
+**[Open the workbench · Compare two images](https://framegate.vercel.app/workbench/)**
+
+Inspect the bounding box of a changed region and download a marked image or the exact pixel counts. Load two PNG, JPEG or WebP images of equal dimensions. The threshold is strict. Alpha is ignored. Limit 16 MiB and four megapixels per input.
+
+For a local preview, run `python -m http.server 8000 --bind 127.0.0.1 --directory site` from this checkout and open [the local workbench](http://127.0.0.1:8000/workbench/). Run `node tests/workbench.mjs` to exercise the sample and error cases.
+
 ## Index motion events in raw video frames
 
 Compare consecutive grayscale, RGB or RGBA frames. Emit frames that exceed a changed-pixel minimum with their bounding rectangles and group consecutive hits into events.
