@@ -132,3 +132,15 @@ Everyone who uses AI to write or edit any part of the code, PR title or PR descr
 ## More from Bloodstride Labs
 
 If Framegate helps your work, [star the repository](https://github.com/Bloodstride-Labs/framegate) to find it again. [Explore the other tools](https://bloodstride-labs.vercel.app/#projects) or [follow Bloodstride Labs](https://github.com/Bloodstride-Labs) for new projects.
+
+## Stream packed motion events
+
+Import createFramegate and motionEvents from the current site/framegate.mjs. Pass the initialized session factory, an async iterable of byte chunks, width, height and options. For example:
+
+~~~js
+for await (const event of motionEvents(open, stream, 320, 240, {
+  channels: 1, threshold: 20, minimum: 100, startHits: 2, endQuiet: 3
+})) console.log(event)
+~~~
+
+Require consecutive hits to start. Once active, tolerate shorter quiet runs. The end is exclusive after the last hit. Each event reports the hit count, maximum changed pixels and first peak frame. EOF emits a qualified open run. A partial final frame throws, so treat earlier streamed events as provisional until completion. Memory is one frame plus the reusable comparison session and the caller’s current chunk. Use packed frames up to 64 MiB.
