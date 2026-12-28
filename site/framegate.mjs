@@ -255,3 +255,40 @@ export async function* zoneWindows(open,frames,width,height,zones,
     if(window)yield window
   }finally{monitor.close()}
 }
+
+// Combine adjacent active tiles using their exact native, frame-relative bounds.
+export function regions(result,{minimum=1,connectivity=4}={}){
+  const {tiles,columns,rows}=result
+  if(!(tiles instanceof BigUint64Array)||!Number.isInteger(columns)||!Number.isInteger(rows)||
+     columns<1||rows<1||columns*rows>1000000||tiles.length!==5*columns*rows||
+     !Number.isSafeInteger(minimum)||minimum<1||![4,8].includes(connectivity))
+    throw RangeError('Expected a tiled result and valid region options')
+  const seen=new Uint8Array(columns*rows),stack=new Uint32Array(columns*rows),output=[]
+  const cutoff=BigInt(minimum)
+  function visit(index,used){
+    if(seen[index]||tiles[5*index]<cutoff)return used
+    seen[index]=1
+    stack[used]=index
+    return used+1
+  }
+  for(let seed=0;seed<seen.length;seed++){
+    let used=visit(seed,0)
+    if(!used)continue
+    let x=Infinity,y=Infinity,right=0,bottom=0,count=0,blocks=0
+    while(used){
+      const i=stack[--used],at=i*5,tx=Number(tiles[at+1]),ty=Number(tiles[at+2])
+      x=Math.min(x,tx);y=Math.min(y,ty)
+      right=Math.max(right,tx+Number(tiles[at+3]))
+      bottom=Math.max(bottom,ty+Number(tiles[at+4]))
+      count+=Number(tiles[at]);blocks++
+      const col=i%columns,row=Math.floor(i/columns)
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+        if((dx===0&&dy===0)||(connectivity===4&&dx&&dy)||
+           col+dx<0||row+dy<0||col+dx>=columns||row+dy>=rows)continue
+        used=visit(i+dy*columns+dx,used)
+      }
+    }
+    output.push({rect:[x,y,right-x,bottom-y],count,blocks})
+  }
+  return output
+}
