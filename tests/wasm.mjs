@@ -128,3 +128,21 @@ import {watchZones} from '../site/framegate.mjs'
   assert.throws(()=>camera.push(frame,3))
   assert.throws(()=>watchZones(open,4,1,[{id:'a',roi:[0,0,5,1]}]))
 }
+
+import {zoneEvents} from '../site/framegate.mjs'
+{
+  const frames=[[0,0,0],[1,1,0],[2,0,1],[3,0,0],[4,0,0],[10,1,1],[11,0,1],[12,1,1]]
+    .map(([time,a,b])=>({time,frame:Uint8Array.of(a,b)}))
+  const zones=[{id:'a',roi:[0,0,1,1]},{id:'b',roi:[1,0,1,1]}]
+  const events=[]
+  for await(const event of zoneEvents(open,frames,2,1,zones,{maxGap:3}))events.push(event)
+  assert.deepEqual(events.map(e=>[e.id,e.start,e.lastHit,e.reason]),
+    [['a',1,2,'quiet'],['b',2,3,'gap'],['a',11,12,'end']])
+  let closed=0
+  const counted=(...args)=>{
+    const s=open(...args)
+    return {push:s.push,close(){s.close();closed++}}
+  }
+  for await(const event of zoneEvents(counted,frames,2,1,zones))break
+  assert.equal(closed,2)
+}
