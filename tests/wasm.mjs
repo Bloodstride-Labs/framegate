@@ -185,3 +185,24 @@ import {calibrateZones} from '../site/framegate.mjs'
   controller.abort()
   await assert.rejects(calibrateZones(open,frames,3,1,zones,{signal:controller.signal}),{name:'AbortError'})
 }
+
+for(const width of [1,15,16,31,32,33,63,64,127,128,129,192,257]){
+  const gray=open(width,3,{channels:1})
+  const scalar=open(width,3,{channels:1,scalar:true})
+  const first=Uint8Array.from({length:width*3},(_,i)=>(7*i+35)%256)
+  const second=Uint8Array.from(first,(_,i)=>(31*i+19)%256)
+  assert.equal(scalar.pushCount,undefined)
+  for(const threshold of [0,1,20,126,127,128,254,255]){
+    gray.reset()
+    assert.equal(gray.pushCount(first,threshold),null)
+    assert.throws(()=>gray.pushCount(first.subarray(1),threshold))
+    const expected=scalar.compare(first,second,threshold).count
+    assert.equal(gray.pushCount(second,threshold),expected)
+    assert.equal(gray.push(first,threshold).count,expected)
+    assert.equal(gray.pushCount(first,threshold),0)
+  }
+  gray.close()
+  assert.throws(()=>gray.pushCount(first))
+  scalar.close()
+}
+console.log('Count-only grayscale matches scalar counters across vector boundaries')

@@ -29,3 +29,9 @@ for await (const clip of motionClips(open, chunks, width, height,
 ~~~
 
 The start is inclusive and the end exclusive. Padding is clipped to the recording. The generator returns disjoint ranges with event counts, motion hits and the earliest peak frame. It holds one pending summary and reuses the Blood comparison session. Pass an AbortSignal as signal to stop between chunks. Treat results as provisional until the stream finishes because a truncated final frame is an error. This API produces an edit list and does not encode video.
+
+## Count-only grayscale streaming
+
+For full-frame, packed grayscale input, motionEvents and motionClips use the Blood SIMD count kernel. They skip the bounding rectangle and reuse the previous frame. Complete frames go directly to the module. Only a frame spanning chunks needs an assembly buffer. RGB, padded rows, cropped regions, tiles and scalar sessions retain the general path.
+
+If the session exposes pushCount, it returns null on the first frame and the changed pixel count thereafter. It shares history with push and reset. The native fg_count_gray function takes two equally sized byte slices and a threshold from 0 through 255. It returns the number of absolute differences strictly above that threshold, or −1 for invalid inputs. An empty comparison returns zero.

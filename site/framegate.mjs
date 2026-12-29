@@ -69,6 +69,17 @@ export async function createFramegate(source = new URL('./framegate.wasm', impor
         ready = true
         return result
       },
+      // Only packed, unmodified gray sessions can omit rectangle tracking.
+      pushCount: channels===1 && stride===width && w===width && h===height &&
+        !tile && !scalar && typeof e.fg_count_gray==='function' ? function(frame,threshold=0){
+          validate(frame,threshold)
+          upload(frame,next)
+          const count=ready ? e.fg_count_gray(prev,size,next,size,threshold) : null
+          if(count!==null && count<0)throw Error('Invalid packed frame')
+          ;[prev,next]=[next,prev]
+          ready=true
+          return count
+        } : undefined,
       reset() { ready = false },
       close() {
         if (!closed) e.blood_free(base, bytes)
@@ -87,29 +98,38 @@ export async function* motionEvents(open,chunks,width,height,
     width<1||height<1||![1,3,4].includes(channels)||size>67108864||minimum<1||
     minimum>width*height||threshold<0||threshold>255||startHits<1||endQuiet<1)
     throw RangeError('Invalid frame or event settings')
-  const frame=new Uint8Array(size), session=open(width,height,{channels})
+  const session=open(width,height,{channels})
+  let frame
   let used=0,index=0,current=null,quiet=0
   try{
     for await(const bytes of chunks){
       if(!(bytes instanceof Uint8Array))throw TypeError('Expected byte chunks')
       let i=0
       while(i<bytes.length){
-        const length=Math.min(bytes.length-i,size-used)
-        frame.set(bytes.subarray(i,i+length),used)
-        i+=length
-        used+=length
-        if(used!==size)continue
-        used=0
-        const result=session.push(frame,threshold)
+        let image
+        if(used===0 && bytes.length-i>=size){
+          image=bytes.subarray(i,i+size)
+          i+=size
+        }else{
+          frame??=new Uint8Array(size)
+          const length=Math.min(bytes.length-i,size-used)
+          frame.set(bytes.subarray(i,i+length),used)
+          i+=length
+          used+=length
+          if(used!==size)continue
+          used=0
+          image=frame
+        }
+        const count=session.pushCount ? session.pushCount(image,threshold) : session.push(image,threshold)?.count
         const here=index++
-        if(!result)continue
-        if(result.count>=minimum){
+        if(count==null)continue
+        if(count>=minimum){
           quiet=0
           if(!current)current={start:here,end:here,hits:0,peak:0,peakFrame:here}
           current.hits++
           current.end=here+1
-          if(result.count>current.peak){
-            current.peak=result.count
+          if(count>current.peak){
+            current.peak=count
             current.peakFrame=here
           }
         }else if(current){

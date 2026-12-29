@@ -23,6 +23,7 @@ extern "C" {
 #endif
 
 extern int32_t fg_compare(const uint8_t *a_ptr, size_t a_len, const uint8_t *b_ptr, size_t b_len, const uint64_t *cfg_ptr, size_t cfg_len, uint64_t *out_ptr, size_t out_len);
+extern int32_t fg_count_gray(const uint8_t *a_ptr, size_t a_len, const uint8_t *b_ptr, size_t b_len, uint32_t threshold);
 
 /* Embedding runtime: a foreign thread registers its exit hook (its arena is adopted
    by its first allocation), and every refused call leaves a zero sentinel plus this
