@@ -1,5 +1,7 @@
 # Contributing
 
+**Coding agents must read [AGENTS.md](AGENTS.md) before making changes or opening a pull request.**
+
 Start with the [build and test commands](README.md#build). Use a focused branch, include the failure case and explain how you verified the change. Keep the project license and upstream notices intact.
 
 All library pixel operations belong in native/lib.blood. Keep foreign bindings limited to layout checks, storage, transfer, dispatch and result views. Rust and the independent NumPy reference are test and benchmark code only. The browser draws the input scene and overlays the returned statistics.
@@ -10,4 +12,4 @@ For timing changes include [repeatable measurements](bench/README.md) with exact
 
 ## Pull request requirements
 
-Use the [PR template](.github/pull_request_template.md) and include verification results. All authors except harshitgupta31415 must declare AI use. If assisted, list the model names on a separate `Model:` line, describe their role and explain how you checked the result. Read the [submission rules](AGENTS.md#pull-requests).
+Use the [PR template](.github/pull_request_template.md) and include verification results. All authors except harshitgupta31415 must declare AI use. If assisted, list the model names on a separate `Model:` line, describe their role and explain how you checked the result.
