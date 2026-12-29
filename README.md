@@ -10,6 +10,9 @@
 
 Use the count to decide whether to process a frame. Use the rectangle or optional tile grid to locate the changes. Framegate compares pixel values. It does not distinguish object motion from exposure changes or camera movement.
 
+**Try it offline** · [Find motion inside a doorway](examples/first-run.mjs) · [Find an open starter task](https://github.com/Bloodstride-Labs/framegate/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+-linked%3Apr+label%3A%22good+first+issue%22)
+
+Ignore changes outside the region of interest. Both grayscale frames are synthetic. From this checkout with Node.js 22+, run `node examples/first-run.mjs`. Expect `1 changed pixel at (2, 1)`.
 
 **[Open the workbench · Compare two images](https://framegate.vercel.app/workbench/)**
 

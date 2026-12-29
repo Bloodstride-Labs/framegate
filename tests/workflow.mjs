@@ -39,3 +39,6 @@ await assert.rejects(collect([input.subarray(1)],6),/Truncated/)
 const reused=new Uint8Array([1])
 async function* frames(){yield reused;reused[0]=4;yield reused}
 assert.equal((await collect(frames(),1))[0].peak,1)
+
+// Keep the README example executable from a fresh checkout.
+await import('../examples/first-run.mjs')
