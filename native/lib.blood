@@ -397,3 +397,29 @@ pub fn compare(a: [u8], b: [u8], cfg: [u64], mut out: [u64]) -> bool {
 pub fn export_compare(a: [u8], b: [u8], cfg: [u64], mut out: [u64]) -> i32 {
     if compare(a, b, cfg, mut out) { 1 } else { -1 }
 }
+
+// For streaming event detection only the number of changed pixels is needed.
+// Skip row geometry. Each block is checked once before loading four vectors.
+@export("fg_count_gray")
+@overflow(wrap)
+pub fn count_gray(a: [u8], b: [u8], threshold: u32) -> i32 {
+    if a.len != b.len || a.len > LIMIT || threshold > 255 { return -1 }
+    let t = threshold.to_u8()
+    let cutoff = std.simd.u8x32.splat(t)
+    let count: u64 = 0
+    for k in 0..a.len/128 {
+        let i = k*128
+        let aa = a[i..i+128]
+        let bb = b[i..i+128]
+        let x = std.simd.boolx32.bitmask(differences(aa,bb,0) > cutoff)
+        let y = std.simd.boolx32.bitmask(differences(aa,bb,32) > cutoff)
+        let z = std.simd.boolx32.bitmask(differences(aa,bb,64) > cutoff)
+        let w = std.simd.boolx32.bitmask(differences(aa,bb,96) > cutoff)
+        count += (x.to_u64() | (y.to_u64()<<32)).popcount()
+        count += (z.to_u64() | (w.to_u64()<<32)).popcount()
+    }
+    for i in (a.len/128)*128..a.len {
+        if differs(a[i],b[i],t) { count += 1 }
+    }
+    count.to_i32()
+}

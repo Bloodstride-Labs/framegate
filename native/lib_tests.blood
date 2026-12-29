@@ -137,3 +137,18 @@ test "dense RGB counts every byte position across the two masks" {
         b[i] = 12
     }
 }
+
+test "packed grayscale stream counts use strict thresholds and scalar tails" {
+    let a = Vec.filled<u8>(257,0)
+    let b = Vec.filled<u8>(257,0)
+    for i in 0..257 { b[i] = (i%256).to_u8() }
+    b[256] = 255
+    for t in 0..256 {
+        let count = if t == 255 { 0 } else { 256-t.to_i32() }
+        assert count_gray(a,b,t.to_u32()) == count
+        assert count_gray(b,a,t.to_u32()) == count
+    }
+    assert count_gray([],[],0) == 0
+    assert count_gray(a,b,256) == -1
+    assert count_gray(a,b[0..1],1) == -1
+}
