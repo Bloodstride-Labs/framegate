@@ -161,3 +161,16 @@ Pass a tiled comparison result to `regions(result,{minimum:3,connectivity:8})`. 
 ## Choose region thresholds from a quiet recording
 
 Use `await calibrateZones(open,frames,width,height,zones,{quantile:0.99,margin:1,limit:3000})` before starting a monitor. The input format matches zoneEvents. Blood counts the pixels changed at each zone’s intensity threshold. The nearest-rank quantile plus a positive margin becomes the suggested minimum changed-pixel count. A saturated zone returns minimum null and must be reviewed before reuse. Use a quiet representative sample and validate separately on actual motion. The fit retains one uint32 count per zone per comparison, with at most 50,000 comparisons. Cancellation closes every session.
+
+## Build a motion highlight reel
+
+Import motionClips alongside createFramegate. Supply the initialized factory, an iterable of raw packed byte chunks and the frame dimensions. The example keeps ten frames on either side of confirmed motion and joins clips separated by at most three frames.
+
+~~~js
+for await (const clip of motionClips(open, chunks, width, height,
+  {channels: 1, threshold: 20, minimum: 50, preRoll: 10, postRoll: 10, mergeGap: 3})) {
+  console.log(clip.start, clip.end, clip.peakFrame)
+}
+~~~
+
+The start is inclusive and the end exclusive. Padding is clipped to the recording. The generator returns disjoint ranges with event counts, motion hits and the earliest peak frame. It holds one pending summary and reuses the Blood comparison session. Pass an AbortSignal as signal to stop between chunks. Treat results as provisional until the stream finishes because a truncated final frame is an error. This API produces an edit list and does not encode video.

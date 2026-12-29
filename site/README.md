@@ -16,3 +16,16 @@ function onFrame(imageData) {
 Serve framegate.wasm beside framegate.mjs, or pass the module URL, WebAssembly.Module or bytes to createFramegate. For Node use readFile and pass the bytes. open(width, height, options) accepts channels (1, 3 or 4, default 4), stride in bytes, roi [x,y,width,height], tile [width,height] and scalar. The layout applies to both inputs. Use Uint8Array or Uint8ClampedArray.
 
 compare(a,b,threshold=0) clears streaming history. push(frame,threshold=0) returns null on the first frame. reset() forgets the previous frame. Results contain count, rect, tiles, columns and rows. A pixel counts once if any non-alpha channel changes by more than the threshold. Rectangles use full-frame x,y,width,height. Empty results have all zeros. When enabled, tiles is a row-major BigUint64Array with five words per tile (count,x,y,width,height). Copy it with slice() before reuse, closing, or opening a session that may grow memory. Reuse sessions for stable dimensions and close them when done. See the [full contract](https://github.com/Bloodstride-Labs/framegate/blob/HEAD/API.md).
+
+## Build a motion highlight reel
+
+Import motionClips alongside createFramegate. Supply the initialized factory, an iterable of raw packed byte chunks and the frame dimensions. The example keeps ten frames on either side of confirmed motion and joins clips separated by at most three frames.
+
+~~~js
+for await (const clip of motionClips(open, chunks, width, height,
+  {channels: 1, threshold: 20, minimum: 50, preRoll: 10, postRoll: 10, mergeGap: 3})) {
+  console.log(clip.start, clip.end, clip.peakFrame)
+}
+~~~
+
+The start is inclusive and the end exclusive. Padding is clipped to the recording. The generator returns disjoint ranges with event counts, motion hits and the earliest peak frame. It holds one pending summary and reuses the Blood comparison session. Pass an AbortSignal as signal to stop between chunks. Treat results as provisional until the stream finishes because a truncated final frame is an error. This API produces an edit list and does not encode video.

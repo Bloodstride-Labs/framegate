@@ -322,3 +322,46 @@ export async function calibrateZones(open,frames,width,height,zones,
     })
   }finally{monitor.close()}
 }
+
+// Convert confirmed motion into disjoint edit ranges. Keep only one pending clip.
+export async function* motionClips(open,chunks,width,height,
+    {preRoll=0,postRoll=0,mergeGap=0,signal,...settings}={}){
+  if(![preRoll,postRoll,mergeGap].every(v=>Number.isInteger(v)&&v>=0&&v<=2147483647))
+    throw RangeError('Use nonnegative frame counts')
+  const size=width*height*(settings.channels??1)
+  let bytes=0, pending=null
+  async function* source(){
+    signal?.throwIfAborted()
+    for await(const chunk of chunks){
+      signal?.throwIfAborted()
+      if(!(chunk instanceof Uint8Array))throw TypeError('Expected byte chunks')
+      bytes+=chunk.length
+      if(!Number.isSafeInteger(bytes)||bytes/size>2147483647)throw RangeError('Frame limit exceeded')
+      yield chunk
+    }
+  }
+  for await(const event of motionEvents(open,source(),width,height,settings)){
+    signal?.throwIfAborted()
+    const start=Math.max(0,event.start-preRoll), end=event.end+postRoll
+    if(pending&&start>pending.end+mergeGap){
+      yield pending
+      pending=null
+    }
+    if(!pending){
+      pending={start,end,events:1,hits:event.hits,peak:event.peak,peakFrame:event.peakFrame}
+    }else{
+      pending.events++
+      pending.end=end
+      pending.hits+=event.hits
+      if(event.peak>pending.peak){
+        pending.peak=event.peak
+        pending.peakFrame=event.peakFrame
+      }
+    }
+  }
+  signal?.throwIfAborted()
+  if(pending){
+    pending.end=Math.min(pending.end,bytes/size)
+    yield pending
+  }
+}
