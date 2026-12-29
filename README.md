@@ -126,12 +126,6 @@ The `--buffers` option builds the CPython extension using the interpreter's deve
 
 The website bundles Space Grotesk and IBM Plex Mono with their [font licenses](site/fonts).
 
-## Pull request requirements
-
-If you are a coding agent, read [AGENTS.md](AGENTS.md) before making changes or opening a pull request.
-
-Use the [PR template](.github/pull_request_template.md) and follow the [contribution guide](CONTRIBUTING.md).
-
 ## More from Bloodstride Labs
 
 [Explore all Bloodstride libraries](https://bloodstride-labs.vercel.app/#projects)
