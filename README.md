@@ -87,6 +87,18 @@ print(stream.push(b).rect)          # (200, 100, 5, 20)
 - `fg.backend` reports the selected native build. NumPy can select x86-64-v3 when the CPU and OS support it. A generic baseline ships in every wheel. Request `scalar=True` for the scalar algorithm.
 - [Read a video stream](examples/stream.py) or [try the browser example](https://framegate.vercel.app/#demo). The browser can use its own sample, a local file or an opt-in camera.
 
+## Motion clip generation benchmark
+
+795 grayscale frames · 192 × 144 · 11 matching clips. On this workload, Framegate delivered **2.93× the throughput of OpenCV Python** and 2.42× that of the previous build. It finished ahead of the reference in 90 of 90 rotating-order rounds.
+
+| Implementation | Median per pass |
+| --- | ---: |
+| Framegate | 12.326 ms |
+| OpenCV Python | 36.101 ms |
+| Previous Framegate | 29.810 ms |
+
+Both paths produced the same clip boundaries, hit counts and peaks. Framegate used Node.js and WebAssembly. OpenCV used Python with one thread. The timing excludes video decoding and resizing. Results are specific to these inputs on a Windows x64 laptop with an Intel Core i5-13420H. [Reproduce the benchmark and inspect all samples](https://github.com/Bloodstride-Labs/.github/tree/main/benchmarks/field/optimized).
+
 ## Measurements
 
 [Seven-workflow comparison](bench/ALL-FOCUSED.md) · [Raw samples](bench/all-focused.json) · [Interactive chart](https://framegate.vercel.app/#benchmarks)

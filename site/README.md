@@ -17,6 +17,18 @@ Serve framegate.wasm beside framegate.mjs, or pass the module URL, WebAssembly.M
 
 compare(a,b,threshold=0) clears streaming history. push(frame,threshold=0) returns null on the first frame. reset() forgets the previous frame. Results contain count, rect, tiles, columns and rows. A pixel counts once if any non-alpha channel changes by more than the threshold. Rectangles use full-frame x,y,width,height. Empty results have all zeros. When enabled, tiles is a row-major BigUint64Array with five words per tile (count,x,y,width,height). Copy it with slice() before reuse, closing, or opening a session that may grow memory. Reuse sessions for stable dimensions and close them when done. See the [full contract](https://github.com/Bloodstride-Labs/framegate/blob/HEAD/API.md).
 
+## Motion clip generation benchmark
+
+795 grayscale frames · 192 × 144 · 11 matching clips. On this workload, Framegate delivered **2.93× the throughput of OpenCV Python** and 2.42× that of the previous build. It finished ahead of the reference in 90 of 90 rotating-order rounds.
+
+| Implementation | Median per pass |
+| --- | ---: |
+| Framegate | 12.326 ms |
+| OpenCV Python | 36.101 ms |
+| Previous Framegate | 29.810 ms |
+
+Both paths produced the same clip boundaries, hit counts and peaks. Framegate used Node.js and WebAssembly. OpenCV used Python with one thread. The timing excludes video decoding and resizing. Results are specific to these inputs on a Windows x64 laptop with an Intel Core i5-13420H. [Reproduce the benchmark and inspect all samples](https://github.com/Bloodstride-Labs/.github/tree/main/benchmarks/field/optimized).
+
 ## Build a motion highlight reel
 
 Import motionClips alongside createFramegate. Supply the initialized factory, an iterable of raw packed byte chunks and the frame dimensions. The example keeps ten frames on either side of confirmed motion and joins clips separated by at most three frames.
