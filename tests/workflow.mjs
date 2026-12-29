@@ -42,3 +42,21 @@ assert.equal((await collect(frames(),1))[0].peak,1)
 
 // Keep the README example executable from a fresh checkout.
 await import('../examples/first-run.mjs')
+
+{
+  const {motionClips}=await import('../site/framegate.mjs')
+  const raw=Uint8Array.of(0,20,20,20,0,0,0,0,0,20)
+  async function clips(split,options={}){
+    const rows=[]
+    for await(const clip of motionClips(open,[raw.slice(0,split),raw.slice(split)],1,1,
+        {threshold:10,preRoll:1,postRoll:1,...options}))rows.push(clip)
+    return rows
+  }
+  for(let i=0;i<=raw.length;i++)assert.deepEqual(await clips(i),[
+    {start:0,end:6,events:2,hits:2,peak:1,peakFrame:1},
+    {start:8,end:10,events:1,hits:1,peak:1,peakFrame:9}])
+  assert.equal((await clips(3,{mergeGap:2}))[0].events,3)
+  assert.deepEqual(await clips(2,{startHits:2}),[])
+  await assert.rejects(clips(0,{preRoll:-1}))
+  await assert.rejects(clips(0,{signal:AbortSignal.abort()}),{name:'AbortError'})
+}
