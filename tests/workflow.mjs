@@ -59,4 +59,20 @@ await import('../examples/first-run.mjs')
   assert.deepEqual(await clips(2,{startHits:2}),[])
   await assert.rejects(clips(0,{preRoll:-1}))
   await assert.rejects(clips(0,{signal:AbortSignal.abort()}),{name:'AbortError'})
+
+  // Padding around a hit on the last frame must stop at both recording boundaries.
+  async function checkPadding(chunks,expected){
+    const rows=[]
+    for await(const clip of motionClips(open,chunks,1,1,
+        {threshold:10,preRoll:10,postRoll:10}))rows.push(clip)
+    assert.deepEqual(rows,expected)
+  }
+  const finalHit=Uint8Array.of(0,0,25)
+  const expected=[{start:0,end:3,events:1,hits:1,peak:1,peakFrame:2}]
+  for(let i=0;i<=finalHit.length;i++){
+    await checkPadding([finalHit.slice(0,i),finalHit.slice(i)],expected)
+  }
+  await checkPadding([finalHit],expected)
+  await checkPadding(Array.from(finalHit,value=>Uint8Array.of(value)),expected)
+  await checkPadding([Uint8Array.of(0,0,0)],[])
 }
